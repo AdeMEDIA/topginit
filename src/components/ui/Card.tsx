@@ -17,7 +17,7 @@ export function Card({ className, hover, padding = 'md', children, ...props }: C
   return (
     <div
       className={cn(
-        'rounded-2xl bg-white dark:bg-slate-800 shadow-card border border-slate-100 dark:border-slate-700/60',
+        'rounded-2xl bg-white dark:bg-slate-800 shadow-card border border-slate-200 dark:border-slate-700/60',
         paddingClasses[padding],
         hover && 'transition-shadow hover:shadow-card-md cursor-pointer',
         className,

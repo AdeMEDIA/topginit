@@ -1,197 +1,42 @@
 import { useState, useEffect } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
-import { ArrowLeft, BookOpen, Clock, Hash, CheckSquare, Square } from 'lucide-react'
-import { motion } from 'framer-motion'
-import { Card } from '@/components/ui/Card'
+import { Link, useParams, useNavigate } from 'react-router-dom'
+import { ArrowLeft, ArrowRight, BookOpen, Timer, CheckSquare, Square } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
-import { Badge } from '@/components/ui/Badge'
-import { ProgressRing } from '@/components/ui/ProgressRing'
+import { useAuthStore } from '@/stores/authStore'
+import { useAcademicStore } from '@/stores/academicStore'
+import { courseAccess } from '@/services/access'
+import { CourseAccessNotice } from '@/components/ui/CourseAccessNotice'
 import { getCourseById } from '@/data/courses'
-import { getResults } from '@/services/db'
-import type { Topic } from '@/types/course'
-
-const TIME_OPTIONS = [10, 15, 20, 30, 45, 60]
 
 export function CourseDetailPage() {
   const { courseId } = useParams<{ courseId: string }>()
   const navigate = useNavigate()
+  const { user } = useAuthStore()
+  const { settings } = useAcademicStore()
   const course = getCourseById(courseId ?? '')
-
   const [selectedTopics, setSelectedTopics] = useState<string[]>([])
   const [questionCount, setQuestionCount] = useState(20)
   const [timeLimit, setTimeLimit] = useState(20)
-  const [mode, setMode] = useState<'exam' | 'practice'>('exam')
-
-  useEffect(() => {
-    if (course?.topics.length) setSelectedTopics(course.topics.map(t => t.id))
-  }, [course])
-
-  if (!course) return <div className="text-center py-16 text-slate-400">Course not found</div>
-
-  const results = getResults().filter(r => r.courseId === course.id)
-  const avgScore = results.length > 0
-    ? Math.round(results.reduce((s, r) => s + r.score, 0) / results.length) : 0
-
-  const toggleTopic = (id: string) => {
-    setSelectedTopics(prev =>
-      prev.includes(id) ? prev.filter(t => t !== id) : [...prev, id]
-    )
+  const [mode, setMode] = useState<'exam' | 'practice'>('practice')
+  useEffect(() => { setSelectedTopics(course?.topics.map(t => t.id) ?? []) }, [course])
+  if (course && courseAccess(course, user, settings) !== 'available') return <CourseAccessNotice status={courseAccess(course, user, settings)} />
+  if (!course) return <div className="panel empty-library"><BookOpen size={30} /><h2>This course isn’t ready yet</h2><p>Explore a course with an available question bank.</p><Link className="text-link" to="/app/practice">Back to practice</Link></div>
+  const maxQ = selectedTopics.reduce((sum, id) => sum + (course.topics.find(t => t.id === id)?.qCount ?? 0), 0)
+  const count = Math.min(questionCount, maxQ)
+  const toggle = (id: string) => setSelectedTopics(prev => prev.includes(id) ? prev.filter(t => t !== id) : [...prev, id])
+  const start = () => {
+    if (!count) return
+    navigate('/app/exam/' + course.id + '?' + new URLSearchParams({ topics: selectedTopics.join(','), count: String(count), time: String(timeLimit), mode }))
   }
-
-  const toggleAll = () => {
-    setSelectedTopics(selectedTopics.length === course.topics.length ? [] : course.topics.map(t => t.id))
-  }
-
-  const maxQ = selectedTopics.reduce((sum, tid) => {
-    const t = course.topics.find(t => t.id === tid)
-    return sum + (t?.qCount ?? 0)
-  }, 0)
-
-  const startExam = () => {
-    if (!selectedTopics.length) return
-    const params = new URLSearchParams({
-      topics: selectedTopics.join(','),
-      count: String(Math.min(questionCount, maxQ || questionCount)),
-      time: String(timeLimit),
-      mode,
-    })
-    navigate(`/app/exam/${course.id}?${params.toString()}`)
-  }
-
-  return (
-    <div className="space-y-5">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <button onClick={() => navigate('/app/practice')} className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-          <ArrowLeft size={18} />
-        </button>
-        <div className="flex-1 min-w-0">
-          <h1 className="text-lg font-display font-bold text-slate-900 dark:text-white truncate">{course.name}</h1>
-          <p className="text-xs text-slate-400">{course.code} • {course.qCount} questions</p>
-        </div>
-        {results.length > 0 && (
-          <ProgressRing value={avgScore} size={44} strokeWidth={4}>
-            <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300">{avgScore}%</span>
-          </ProgressRing>
-        )}
-      </div>
-
-      {/* Topics */}
-      <Card padding="none">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-700">
-          <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">Topics</p>
-          <button onClick={toggleAll} className="text-xs text-primary-500 font-medium">
-            {selectedTopics.length === course.topics.length ? 'Deselect all' : 'Select all'}
-          </button>
-        </div>
-        <div className="divide-y divide-slate-100 dark:divide-slate-700">
-          {course.topics.map((topic, i) => (
-            <TopicRow
-              key={topic.id}
-              topic={topic}
-              index={i}
-              selected={selectedTopics.includes(topic.id)}
-              onToggle={() => toggleTopic(topic.id)}
-            />
-          ))}
-        </div>
-      </Card>
-
-      {/* Config */}
-      <Card padding="md" className="space-y-4">
-        {/* Mode */}
-        <div>
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Mode</p>
-          <div className="grid grid-cols-2 gap-2">
-            {(['exam', 'practice'] as const).map(m => (
-              <button
-                key={m}
-                onClick={() => setMode(m)}
-                className={`px-3 py-2.5 rounded-xl text-sm font-medium capitalize transition-all ${mode === m ? 'bg-primary-500 text-white shadow-glow' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'}`}
-              >
-                {m}
-              </button>
-            ))}
-          </div>
-          <p className="text-xs text-slate-400 mt-1.5">
-            {mode === 'exam' ? 'Answers revealed at end only' : 'Instant feedback per question'}
-          </p>
-        </div>
-
-        {/* Question count */}
-        <div>
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
-            Questions <span className="text-primary-500 font-bold">{questionCount}</span>
-          </p>
-          <input
-            type="range"
-            min={5}
-            max={Math.max(5, maxQ)}
-            step={5}
-            value={Math.min(questionCount, Math.max(5, maxQ))}
-            onChange={e => setQuestionCount(Number(e.target.value))}
-            className="w-full accent-primary-500"
-          />
-          <div className="flex justify-between text-xs text-slate-400 mt-0.5">
-            <span>5</span><span>{Math.max(5, maxQ)} max</span>
-          </div>
-        </div>
-
-        {/* Time limit */}
-        <div>
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Time limit</p>
-          <div className="flex flex-wrap gap-2">
-            {TIME_OPTIONS.map(t => (
-              <button
-                key={t}
-                onClick={() => setTimeLimit(t)}
-                className={`px-3 py-1.5 rounded-xl text-sm font-medium transition-all ${timeLimit === t ? 'bg-primary-500 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'}`}
-              >
-                {t}m
-              </button>
-            ))}
-          </div>
-        </div>
-      </Card>
-
-      {/* Start */}
-      <Button
-        fullWidth
-        size="lg"
-        onClick={startExam}
-        disabled={!selectedTopics.length}
-        className="flex items-center gap-2"
-      >
-        <BookOpen size={18} />
-        Start {mode === 'exam' ? 'Exam' : 'Practice'}
-        <span className="opacity-70 text-sm">• {Math.min(questionCount, maxQ || questionCount)}q • {timeLimit}min</span>
-      </Button>
-    </div>
-  )
-}
-
-function TopicRow({ topic, index, selected, onToggle }: { topic: Topic; index: number; selected: boolean; onToggle: () => void }) {
-  return (
-    <motion.button
-      initial={{ opacity: 0, x: -8 }}
-      animate={{ opacity: 1, x: 0 }}
-      transition={{ delay: index * 0.03 }}
-      onClick={onToggle}
-      className="w-full flex items-center gap-3 px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
-    >
-      {selected
-        ? <CheckSquare size={18} className="text-primary-500 shrink-0" />
-        : <Square size={18} className="text-slate-300 dark:text-slate-600 shrink-0" />
-      }
-      <div className="flex-1 text-left min-w-0">
-        <p className="text-sm font-medium text-slate-700 dark:text-slate-300 truncate">{topic.name}</p>
-      </div>
-      <div className="flex items-center gap-2 shrink-0">
-        <Badge variant="muted" className="flex items-center gap-1">
-          <Hash size={10} />{topic.qCount}
-        </Badge>
-        <Clock size={13} className="text-slate-400" />
-      </div>
-    </motion.button>
-  )
+  return <div className="page-enter"><Link to="/app/practice" className="text-link mb-7"><ArrowLeft size={15} /> Back to practice</Link>
+    <div className="page-heading"><div><span className="eyebrow">{course.code} · {course.level} LEVEL · {course.semester.toUpperCase()} SEMESTER</span><h1>{course.name}</h1><p>Select topics, question count, and practice mode.</p></div></div>
+    <div className="setup-grid"><section className="panel overflow-hidden"><div className="p-6"><div className="setup-section-title"><span>01</span> Topics</div><div className="flex justify-between items-center"><p className="text-xs muted">{selectedTopics.length} of {course.topics.length} topics selected</p><button className="text-link" onClick={() => setSelectedTopics(selectedTopics.length === course.topics.length ? [] : course.topics.map(t => t.id))}>{selectedTopics.length === course.topics.length ? 'Deselect all' : 'Select all'}</button></div></div>{course.topics.map(topic => <button key={topic.id} className="topic-row" onClick={() => toggle(topic.id)} aria-pressed={selectedTopics.includes(topic.id)}>{selectedTopics.includes(topic.id) ? <CheckSquare size={18} /> : <Square size={18} />}<span>{topic.name}</span><small>{topic.qCount} questions</small></button>)}</section>
+    <section className="panel setup-settings"><div className="setup-section-title"><span>02</span> Test settings</div>
+      <fieldset className="setup-field"><legend>Mode</legend><div className="mode-choices"><button aria-pressed={mode === 'practice'} className={mode === 'practice' ? 'selected' : ''} onClick={() => setMode('practice')}><BookOpen size={19} /><strong>Practice mode</strong><small>Untimed.<br />Answers after each question.</small></button><button aria-pressed={mode === 'exam'} className={mode === 'exam' ? 'selected' : ''} onClick={() => setMode('exam')}><Timer size={19} /><strong>Timed exam</strong><small>Set a time limit.<br />Answers after submission.</small></button></div></fieldset>
+      <fieldset className="setup-field"><legend>Number of questions</legend><div className="number-choices">{[5, 10, 20, 30, 50].map(n => <button key={n} aria-pressed={questionCount === n} className={questionCount === n ? 'selected' : ''} onClick={() => setQuestionCount(n)}>{n}</button>)}</div><p className="setup-note">{maxQ ? count + ' questions from ' + maxQ + ' available in your selected topics.' : 'Select at least one topic to continue.'}</p></fieldset>
+      {mode === 'exam' && <fieldset className="setup-field"><legend>Time limit</legend><div className="number-choices">{[10, 15, 20, 30, 45, 60].map(n => <button key={n} aria-pressed={timeLimit === n} className={timeLimit === n ? 'selected' : ''} onClick={() => setTimeLimit(n)}>{n}m</button>)}</div></fieldset>}
+      <div className="setup-summary"><span>{count} questions</span><span>{mode === 'practice' ? 'No time limit' : timeLimit + ' minutes'}</span></div>
+      <Button fullWidth size="lg" disabled={!count} onClick={start}>Start {mode === 'practice' ? 'practice' : 'exam'} <ArrowRight size={17} /></Button><p className="setup-note text-center">Your session is saved as you go in this tab.</p>
+    </section></div>
+  </div>
 }

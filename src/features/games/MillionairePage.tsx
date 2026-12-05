@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Phone, Users, Scissors, LogOut, Trophy } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -7,10 +7,12 @@ import { Card } from '@/components/ui/Card'
 import { Modal } from '@/components/ui/Modal'
 import { Badge } from '@/components/ui/Badge'
 import { AchievementToast, useAchievementToasts } from '@/components/ui/AchievementToast'
+import { courseAccess } from '@/services/access'
+import { useAcademicStore } from '@/stores/academicStore'
 import { COURSES } from '@/data/courses'
 import { ACHIEVEMENTS, checkAchievements } from '@/data/achievements'
 import { loadQuestions } from '@/services/questions'
-import { saveGameResult, PRIZE_LADDER, SAFE_INDICES, formatPrize } from '@/services/games'
+import { saveGameResult, getGameResults, PRIZE_LADDER, SAFE_INDICES, formatPrize } from '@/services/games'
 import { getResults } from '@/services/db'
 import { getStreak } from '@/services/streak'
 import { useAuthStore } from '@/stores/authStore'
@@ -64,13 +66,21 @@ export function MillionairePage() {
   const [showWalkAway, setShowWalkAway] = useState(false)
   const [audienceData, setAudienceData] = useState<number[]>([])
 
+  const answerTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const awarded = useRef(false)
+  const [loadError, setLoadError] = useState('')
+  useEffect(() => () => { if (answerTimer.current) clearTimeout(answerTimer.current) }, [])
+  const earnedPrize = state.index > 0 ? PRIZE_LADDER[state.index - 1] : 0
   const currentQ = state.questions[state.index] ?? null
   const currentPrize = PRIZE_LADDER[state.index] ?? 0
   const isSafe = SAFE_INDICES.includes(state.index)
 
   const startCourse = useCallback(async (courseId: string) => {
     setState(s => ({ ...s, status: 'loading' }))
-    const allQ = await loadQuestions(courseId)
+    setLoadError(''); awarded.current = false
+    let allQ: Question[]
+    try { allQ = await loadQuestions(courseId) } catch { setLoadError('The question bank could not load. Please try again.'); setState(s => ({ ...s, status: 'course-select' })); return }
+    if (!allQ.length) { setLoadError('No questions are available for this course.'); setState(s => ({ ...s, status: 'course-select' })); return }
     const shuffled = shuffle(allQ)
     const questions = shuffled.slice(0, Math.min(15, shuffled.length))
     setState({ ...INITIAL_STATE, questions, status: 'running' })
@@ -78,6 +88,8 @@ export function MillionairePage() {
   }, [])
 
   const awardAndCheck = useCallback((finalPrize: number) => {
+    if (awarded.current) return
+    awarded.current = true
     const xpGained = Math.floor(finalPrize / 1000)
     const coinsGained = Math.floor(finalPrize / 10_000)
     const newXp = (user?.xp ?? 0) + xpGained
@@ -88,7 +100,7 @@ export function MillionairePage() {
 
     const streakData = getStreak()
     const newAchievements = checkAchievements(
-      { results: getResults(), gameResults: [], streak: streakData.current, xp: newXp },
+      { results: getResults(), gameResults: getGameResults(), streak: streakData.current, xp: newXp },
       user?.achievements ?? [],
     )
     if (newAchievements.length) {
@@ -107,7 +119,7 @@ export function MillionairePage() {
     const chosen = OPTION_LETTERS[optionIndex]
     const correct = chosen === q.answer
 
-    setTimeout(() => {
+    answerTimer.current = setTimeout(() => {
       if (correct) {
         const newIndex = state.index + 1
         const newSafe = SAFE_INDICES.includes(state.index) ? currentPrize : state.safePrize
@@ -128,13 +140,14 @@ export function MillionairePage() {
   }, [state, selectedOption, currentPrize, awardAndCheck])
 
   const handleWalkAway = useCallback(() => {
-    awardAndCheck(currentPrize)
-    setState(s => ({ ...s, status: 'game-over', finalPrize: currentPrize, walkedAway: true }))
+    if (state.status !== 'running') return
+    awardAndCheck(earnedPrize)
+    setState(s => ({ ...s, status: 'game-over', finalPrize: earnedPrize, walkedAway: true }))
     setShowWalkAway(false)
-  }, [currentPrize, awardAndCheck])
+  }, [earnedPrize, awardAndCheck, state.status])
 
   const useFiftyFifty = useCallback(() => {
-    if (state.lifelines.ff || !currentQ) return
+    if (state.status !== 'running' || state.lifelines.ff || !currentQ) return
     const correctIdx = OPTION_LETTERS.indexOf(currentQ.answer)
     const wrongIndices = [0, 1, 2, 3].filter(i => i !== correctIdx)
     const rng = seedRng(state.index * 31 + 7)
@@ -147,13 +160,14 @@ export function MillionairePage() {
   }, [state, currentQ])
 
   const useAudience = useCallback(() => {
-    if (state.lifelines.audience || !currentQ) return
+    if (state.status !== 'running' || state.lifelines.audience || !currentQ) return
     const correctIdx = OPTION_LETTERS.indexOf(currentQ.answer)
     const rng = seedRng(state.index * 17 + 3)
     const correctPct = Math.floor(rng() * 31) + 40
     const remaining = 100 - correctPct
     const others = [0, 1, 2, 3].filter(i => i !== correctIdx)
-    const splits = [Math.floor(rng() * (remaining - 2)), Math.floor(rng() * 6)]
+    const first = Math.floor(rng() * (remaining - 2))
+    const splits = [first, Math.floor(rng() * (remaining - first))]
     splits.push(remaining - splits[0] - splits[1])
     const data = [0, 0, 0, 0]
     data[correctIdx] = correctPct
@@ -164,11 +178,12 @@ export function MillionairePage() {
   }, [state, currentQ])
 
   const useFriend = useCallback(() => {
-    if (state.lifelines.friend || !currentQ) return
+    if (state.status !== 'running' || state.lifelines.friend || !currentQ) return
     setShowFriend(true)
     setState(s => ({ ...s, lifelines: { ...s.lifelines, friend: true } }))
   }, [state, currentQ])
 
+  if (loadError) return <Card padding="lg"><p role="alert" className="mb-4">{loadError}</p><Button onClick={() => setLoadError('')}>Choose a course</Button></Card>
   if (state.status === 'course-select' || state.status === 'loading') {
     return <CourseSelectScreen loading={state.status === 'loading'} onSelect={startCourse} onBack={() => navigate('/app/games')} />
   }
@@ -181,7 +196,7 @@ export function MillionairePage() {
         walkedAway={state.walkedAway}
         onPlayAgain={() => { setState({ ...INITIAL_STATE, questions: [] }); setSelectedOption(null) }}
         onHome={() => navigate('/app/games')}
-        toast={toasts.current ? <AchievementToast message={toasts.current} onDone={toasts.pop} /> : null}
+        toast={toasts.current ? <AchievementToast key={toasts.current} message={toasts.current} onDone={toasts.pop} /> : null}
       />
     )
   }
@@ -192,7 +207,7 @@ export function MillionairePage() {
     <div className="min-h-screen flex flex-col bg-slate-950 dark:bg-slate-950 text-white">
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3">
-        <button onClick={() => setShowWalkAway(true)} className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-white transition-colors">
+        <button disabled={state.status !== 'running'} onClick={() => setShowWalkAway(true)} className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-white transition-colors">
           <LogOut size={14} /> Walk Away
         </button>
         <span className="text-sm font-bold text-warning-400">{formatPrize(currentPrize)}</span>
@@ -222,7 +237,7 @@ export function MillionairePage() {
 
       {/* Question */}
       <div className="flex-1 flex flex-col justify-center px-4 pb-6">
-        <AnimatePresence mode="wait">
+        <>
           <motion.div
             key={state.index}
             initial={{ opacity: 0, y: 20 }}
@@ -266,7 +281,7 @@ export function MillionairePage() {
               })}
             </div>
           </motion.div>
-        </AnimatePresence>
+        </>
       </div>
 
       {/* Safe prize indicator */}
@@ -312,16 +327,16 @@ export function MillionairePage() {
       {/* Walk away confirm */}
       <Modal open={showWalkAway} onClose={() => setShowWalkAway(false)} title="Walk Away?">
         <p className="text-sm text-slate-600 dark:text-slate-400 mb-5">
-          You'll take home <strong className="text-warning-500">{formatPrize(currentPrize)}</strong> right now.
+          You’ll finish with <strong className="text-warning-500">{formatPrize(earnedPrize)}</strong> in virtual winnings.
           Are you sure you want to walk away?
         </p>
         <div className="flex gap-3">
           <Button variant="outline" className="flex-1" onClick={() => setShowWalkAway(false)}>Keep Playing</Button>
-          <Button className="flex-1" onClick={handleWalkAway}>Take {formatPrize(currentPrize)}</Button>
+          <Button className="flex-1" onClick={handleWalkAway}>Take {formatPrize(earnedPrize)}</Button>
         </div>
       </Modal>
 
-      {toasts.current && <AchievementToast message={toasts.current} onDone={toasts.pop} />}
+      {toasts.current && <AchievementToast key={toasts.current} message={toasts.current} onDone={toasts.pop} />}
     </div>
   )
 }
@@ -343,7 +358,9 @@ function LifelineButton({ icon, label, used, onClick }: { icon: React.ReactNode;
 }
 
 function CourseSelectScreen({ loading, onSelect, onBack }: { loading: boolean; onSelect: (id: string) => void; onBack: () => void }) {
-  const available = COURSES.filter(c => !c.locked && c.qCount >= 15)
+  const { user } = useAuthStore()
+  const { settings } = useAcademicStore()
+  const available = COURSES.filter(c => courseAccess(c, user, settings) === 'available' && c.qCount >= 15)
   return (
     <div className="space-y-5 p-4">
       <div className="flex items-center gap-3">

@@ -1,16 +1,19 @@
+import { userStorageKey, localDate } from './storage'
+import { recordActivity } from './streak'
 import { STORAGE_KEYS } from '@/lib/constants'
 import { generateId } from '@/lib/utils'
 import type { GameResult } from '@/types/game'
 
 function today(): string {
-  return new Date().toISOString().slice(0, 10)
+  return localDate()
 }
 
 export function saveGameResult(result: Omit<GameResult, 'id' | 'createdAt'>): GameResult {
   const full: GameResult = { ...result, id: generateId(), createdAt: new Date().toISOString() }
   try {
+    recordActivity()
     const existing = getGameResults()
-    localStorage.setItem(STORAGE_KEYS.GAME_RESULTS, JSON.stringify([...existing, full]))
+    localStorage.setItem(userStorageKey(STORAGE_KEYS.GAME_RESULTS), JSON.stringify([...existing, full]))
   } catch {
     // ignore
   }
@@ -19,18 +22,18 @@ export function saveGameResult(result: Omit<GameResult, 'id' | 'createdAt'>): Ga
 
 export function getGameResults(): GameResult[] {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEYS.GAME_RESULTS) || '[]') ?? []
+    return JSON.parse(localStorage.getItem(userStorageKey(STORAGE_KEYS.GAME_RESULTS)) || '[]') ?? []
   } catch {
     return []
   }
 }
 
 export function getDailyPlayedDate(): string | null {
-  return localStorage.getItem(STORAGE_KEYS.DAILY_PLAYED)
+  return localStorage.getItem(userStorageKey(STORAGE_KEYS.DAILY_PLAYED))
 }
 
 export function setDailyPlayedDate(): void {
-  localStorage.setItem(STORAGE_KEYS.DAILY_PLAYED, today())
+  localStorage.setItem(userStorageKey(STORAGE_KEYS.DAILY_PLAYED), today())
 }
 
 export function isTodayPlayed(): boolean {

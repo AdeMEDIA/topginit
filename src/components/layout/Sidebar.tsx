@@ -1,87 +1,31 @@
-import { NavLink } from 'react-router-dom'
-import { Home, BookOpen, Gamepad2, BarChart2, Trophy, User, Settings, LogOut } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { LayoutDashboard, BookOpen, Library, Gamepad2, ChartNoAxesCombined, Trophy, Settings2, LogOut, ArrowUpRight, ShieldCheck } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
+import { useAcademicStore } from '@/stores/academicStore'
+import { activeSemester, canAccessAdministration } from '@/services/access'
+import { backendConfigured } from '@/lib/backend'
 import { Avatar } from '@/components/ui/Avatar'
-import { useNavigate } from 'react-router-dom'
-
-const NAV_ITEMS = [
-  { to: '/app/dashboard',   label: 'Dashboard', Icon: Home },
-  { to: '/app/practice',    label: 'Practice',  Icon: BookOpen },
-  { to: '/app/games',       label: 'Games',     Icon: Gamepad2 },
-  { to: '/app/analytics',   label: 'Analytics', Icon: BarChart2 },
-  { to: '/app/leaderboard', label: 'Leaderboard', Icon: Trophy },
-  { to: '/app/profile',     label: 'Profile',   Icon: User },
+import { Brand } from '@/components/ui/Brand'
+const NAV = [
+  { to: 'dashboard', label: 'Overview', Icon: LayoutDashboard },
+  { to: 'practice', label: 'Practice', Icon: BookOpen },
+  { to: 'library', label: 'Library', Icon: Library },
+  { to: 'analytics', label: 'Performance', Icon: ChartNoAxesCombined },
+  { to: 'games', label: 'Challenges', Icon: Gamepad2 },
+  { to: 'leaderboard', label: 'Personal bests', Icon: Trophy },
 ]
-
 export function Sidebar() {
   const { user, logout } = useAuthStore()
+  const { settings } = useAcademicStore()
   const navigate = useNavigate()
-
-  const handleLogout = async () => {
-    await logout()
-    navigate('/auth/signin')
-  }
-
-  return (
-    <aside className="hidden lg:flex flex-col w-60 shrink-0 h-screen sticky top-0 bg-white dark:bg-slate-900 border-r border-slate-100 dark:border-slate-800 py-4">
-      {/* Logo */}
-      <div className="px-5 mb-6">
-        <span className="font-display font-bold text-xl text-primary-500">TopG CBT</span>
-        <p className="text-xs text-slate-400 mt-0.5">FUOYE Learning Platform</p>
-      </div>
-
-      {/* Nav */}
-      <nav className="flex-1 px-3 space-y-0.5">
-        {NAV_ITEMS.map(({ to, label, Icon }) => (
-          <NavLink
-            key={to}
-            to={to}
-            className={({ isActive }) =>
-              cn(
-                'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors',
-                isActive
-                  ? 'bg-primary-50 dark:bg-primary-900/20 text-primary-600 dark:text-primary-400'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800',
-              )
-            }
-          >
-            {({ isActive }) => (
-              <>
-                <Icon size={18} strokeWidth={isActive ? 2.5 : 2} />
-                {label}
-              </>
-            )}
-          </NavLink>
-        ))}
-      </nav>
-
-      {/* Footer */}
-      <div className="px-3 mt-4 space-y-0.5">
-        <NavLink
-          to="/app/settings"
-          className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-        >
-          <Settings size={18} />
-          Settings
-        </NavLink>
-        <button
-          onClick={handleLogout}
-          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-        >
-          <LogOut size={18} />
-          Sign out
-        </button>
-        {user && (
-          <div className="flex items-center gap-2 px-3 py-2 mt-2 rounded-xl bg-slate-50 dark:bg-slate-800">
-            <Avatar name={user.name} size="sm" />
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">{user.name}</p>
-              <p className="text-xs text-slate-400 truncate">{user.level}L • {user.department.toUpperCase()}</p>
-            </div>
-          </div>
-        )}
-      </div>
-    </aside>
-  )
+  return <aside className="app-sidebar"><Brand light />
+    <div className="workspace-label"><span className="workspace-icon">F</span><div>FUOYE<small>{user?.level} level · {activeSemester(settings, user?.level)} semester</small></div></div>
+    <nav aria-label="Main navigation">{NAV.map(({ to, label, Icon }) => <NavLink key={to} to={'/app/' + to} className={({ isActive }) => 'sidebar-link ' + (isActive ? 'is-active' : '')}><Icon size={19} strokeWidth={1.7} />{label}<span className="nav-indicator" /></NavLink>)}</nav>
+    <div className="sidebar-bottom">
+      {canAccessAdministration(user, backendConfigured) && <NavLink to="/app/admin" className="sidebar-link"><ShieldCheck size={18} />Administration</NavLink>}
+      <NavLink to="/app/settings" className="sidebar-link"><Settings2 size={18} /> Profile & settings</NavLink>
+      <button className="sidebar-link" onClick={async () => { await logout(); navigate('/auth/signin', { replace: true }) }}><LogOut size={18} /> Sign out</button>
+      <Link className="sidebar-profile" to="/app/profile"><Avatar name={user?.name} size="sm" /><div><strong>{user?.name}</strong><span>{user?.department === 'all' ? 'General studies' : user?.department.toUpperCase()}</span></div><ArrowUpRight size={16} /></Link>
+    </div>
+  </aside>
 }

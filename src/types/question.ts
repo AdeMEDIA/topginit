@@ -1,4 +1,5 @@
 export interface Question {
+  topicId?: string
   question: string
   options: string[]
   answer: string

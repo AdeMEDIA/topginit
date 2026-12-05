@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom'
+import { localDate } from '@/services/storage'
 import { useMemo } from 'react'
 import {
   LineChart, Line, BarChart, Bar, XAxis, YAxis, Tooltip,
@@ -53,10 +55,10 @@ export function AnalyticsPage() {
       }
       const s = map[r.courseId]
       s.attempts++
-      s.avg = Math.round((s.avg * (s.attempts - 1) + r.score) / s.attempts)
+      s.avg = (s.avg * (s.attempts - 1) + r.score) / s.attempts
       s.best = Math.max(s.best, r.score)
     })
-    return Object.values(map).sort((a, b) => b.attempts - a.attempts)
+    return Object.values(map).map(s => ({ ...s, avg: Math.round(s.avg) })).sort((a, b) => b.attempts - a.attempts)
   }, [results])
 
   // Weak topics — per-course topics with lowest avg
@@ -69,7 +71,9 @@ export function AnalyticsPage() {
         if (!topic) return
         const key = `${r.courseId}:${tid}`
         if (!topicMap[key]) topicMap[key] = { name: topic.name, courseCode: r.courseCode, scores: [] }
-        topicMap[key].scores.push(r.score)
+        const tagged = r.questions?.map((q, i) => ({ q, i })).filter(({ q }) => q.topicId === tid) ?? []
+        if (tagged.length) topicMap[key].scores.push(tagged.filter(({ q, i }) => r.answers[i] === q.answer).length / tagged.length * 100)
+        else if (r.topicIds.length === 1) topicMap[key].scores.push(r.score)
       })
     })
     return Object.values(topicMap)
@@ -85,8 +89,8 @@ export function AnalyticsPage() {
     for (let i = 34; i >= 0; i--) {
       const d = new Date()
       d.setDate(d.getDate() - i)
-      const iso = d.toISOString().slice(0, 10)
-      const count = results.filter(r => r.createdAt.slice(0, 10) === iso).length
+      const iso = localDate(d)
+      const count = results.filter(r => localDate(new Date(r.createdAt)) === iso).length
       days.push({ date: iso, count })
     }
     return days
@@ -99,11 +103,11 @@ export function AnalyticsPage() {
   if (totalExams === 0) {
     return (
       <div className="space-y-4">
-        <h1 className="text-xl font-display font-bold text-slate-900 dark:text-white">Analytics</h1>
+        <div className="page-heading"><div><h1>Performance</h1><p>Scores, topic accuracy, and practice history.</p></div></div>
         <Card className="flex flex-col items-center justify-center py-20 text-center" padding="lg">
           <TrendingUp size={48} className="text-slate-300 dark:text-slate-600 mb-3" />
           <p className="font-semibold text-slate-600 dark:text-slate-400">No data yet</p>
-          <p className="text-sm text-slate-400 mt-1">Complete some practice sessions to see your analytics</p>
+          <p className="text-sm text-slate-400 mt-1">Complete a practice session to start tracking your progress.</p><Link to="/app/practice" className="text-link mt-5">Find a course to practice →</Link>
         </Card>
       </div>
     )
@@ -111,12 +115,12 @@ export function AnalyticsPage() {
 
   return (
     <motion.div variants={stagger.container} initial="initial" animate="animate" className="space-y-5">
-      <h1 className="text-xl font-display font-bold text-slate-900 dark:text-white">Analytics</h1>
+      <div className="page-heading"><div><h1>Performance</h1><p>Scores, topic accuracy, and practice history.</p></div></div>
 
       {/* KPI row */}
       <motion.div variants={stagger.item} className="grid grid-cols-2 gap-3">
         <Card padding="md" className="flex items-center gap-3">
-          <ProgressRing value={avgScore} size={52} strokeWidth={5} color={avgScore >= 50 ? '#10b981' : '#ef4444'}>
+          <ProgressRing value={avgScore} size={52} strokeWidth={5} color={avgScore >= 50 ? '#739953' : '#bc7962'}>
             <span className="text-xs font-bold text-slate-700 dark:text-slate-200">{avgScore}%</span>
           </ProgressRing>
           <div>
@@ -125,7 +129,7 @@ export function AnalyticsPage() {
           </div>
         </Card>
         <Card padding="md" className="flex items-center gap-3">
-          <ProgressRing value={accuracy} size={52} strokeWidth={5} color="#6366f1">
+          <ProgressRing value={accuracy} size={52} strokeWidth={5} color="#628951">
             <span className="text-xs font-bold text-slate-700 dark:text-slate-200">{accuracy}%</span>
           </ProgressRing>
           <div>
@@ -182,10 +186,10 @@ export function AnalyticsPage() {
                 <Tooltip
                   contentStyle={{ background: '#1e293b', border: 'none', borderRadius: 12, fontSize: 12 }}
                   labelStyle={{ color: '#94a3b8' }}
-                  itemStyle={{ color: '#818cf8' }}
+                  itemStyle={{ color: '#b6d99c' }}
                   formatter={(v) => [`${v}%`, 'Score']}
                 />
-                <Line type="monotone" dataKey="score" stroke="#6366f1" strokeWidth={2} dot={{ r: 3, fill: '#6366f1' }} activeDot={{ r: 5 }} />
+                <Line type="monotone" dataKey="score" stroke="#628951" strokeWidth={2} dot={{ r: 3, fill: '#628951' }} activeDot={{ r: 5 }} />
               </LineChart>
             </ResponsiveContainer>
           </Card>
@@ -209,7 +213,7 @@ export function AnalyticsPage() {
                 />
                 <Bar dataKey="avg" radius={[0, 6, 6, 0]}>
                   {courseStats.map((entry, i) => (
-                    <Cell key={i} fill={entry.avg >= 70 ? '#10b981' : entry.avg >= 50 ? '#6366f1' : '#ef4444'} />
+                    <Cell key={i} fill={entry.avg >= 70 ? '#739953' : entry.avg >= 50 ? '#628951' : '#bc7962'} />
                   ))}
                 </Bar>
               </BarChart>

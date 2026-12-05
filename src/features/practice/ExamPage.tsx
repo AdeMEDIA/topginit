@@ -1,289 +1,126 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useParams, useSearchParams, useNavigate } from 'react-router-dom'
-import { Flag, ChevronLeft, ChevronRight, Clock, CheckCircle, XCircle, Grid3X3 } from 'lucide-react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom'
+import { Flag, ChevronLeft, ChevronRight, Clock, CheckCircle2, XCircle, ShieldCheck, ArrowLeft, BookOpen } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
+import { Brand } from '@/components/ui/Brand'
 import { getCourseById } from '@/data/courses'
 import { loadQuestions, getQuestionSlice } from '@/services/questions'
 import { saveResult, getResults } from '@/services/db'
 import { getGameResults } from '@/services/games'
-import { getStreak } from '@/services/streak'
+import { recordActivity } from '@/services/streak'
 import { ACHIEVEMENTS, checkAchievements } from '@/data/achievements'
 import { useAuthStore } from '@/stores/authStore'
+import { useAcademicStore } from '@/stores/academicStore'
+import { courseAccess, ACCESS_MESSAGES } from '@/services/access'
 import { useExam } from '@/hooks/useExam'
-import { formatTime, cn } from '@/lib/utils'
+import { formatTime } from '@/lib/utils'
 import type { Question } from '@/types/question'
-import type { ExamConfig } from '@/types/exam'
+import type { ExamConfig, ExamResult } from '@/types/exam'
 
+function bounded(value: string | null, fallback: number, min: number, max: number) {
+  const n = Number(value)
+  return value === null || !Number.isFinite(n) ? fallback : Math.min(max, Math.max(min, Math.floor(n)))
+}
 export function ExamPage() {
   const { courseId } = useParams<{ courseId: string }>()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
-  const { updateUser, user } = useAuthStore()
-  const [questions, setQuestions] = useState<Question[] | null>(null)
-  const [config, setConfig] = useState<ExamConfig | null>(null)
-
+  const { user, updateUser } = useAuthStore()
+  const { settings } = useAcademicStore()
+  const [session, setSession] = useState<{ questions: Question[]; config: ExamConfig } | null>(null)
+  const [error, setError] = useState('')
+  const query = searchParams.toString()
   useEffect(() => {
+    let active = true
+    setSession(null); setError('')
     const course = getCourseById(courseId ?? '')
-    if (!course) { navigate('/app/practice'); return }
-
-    const topicIds = searchParams.get('topics')?.split(',').filter(Boolean) ?? []
-    const count = Number(searchParams.get('count') ?? 20)
-    const time = Number(searchParams.get('time') ?? 20)
-    const mode = (searchParams.get('mode') ?? 'exam') as 'exam' | 'practice'
-
-    loadQuestions(course.id).then(allQ => {
-      let pool: Question[] = []
-      if (!topicIds.length || !course.topics.length) {
-        pool = allQ
-      } else {
-        topicIds.forEach(tid => {
-          const topic = course.topics.find(t => t.id === tid)
-          if (topic) pool.push(...getQuestionSlice(allQ, topic.startIdx, topic.endIdx))
-        })
-      }
-
-      setQuestions(pool)
-      setConfig({
-        courseId: course.id,
-        courseCode: course.code,
-        courseName: course.name,
-        topicIds,
-        questionCount: count,
-        timeLimit: time,
-        mode,
-      })
-    })
-  }, [courseId, searchParams, navigate])
-
-  const onFinish = useCallback((result: NonNullable<ReturnType<typeof useExam>['result']>) => {
+    if (!course) { setError('Course not found.'); return }
+    const access = courseAccess(course, user, settings)
+    if (access !== 'available') { setError(ACCESS_MESSAGES[access]); return }
+    const params = new URLSearchParams(query)
+    const topicIds = [...new Set(params.get('topics')?.split(',').filter(Boolean) ?? [])]
+    if (topicIds.some(id => !course.topics.some(t => t.id === id))) { setError('One or more selected topics are unavailable. Please choose your topics again.'); return }
+    loadQuestions(course.id).then(all => {
+      if (!active) return
+      const pool = topicIds.length ? topicIds.flatMap(id => { const topic = course.topics.find(t => t.id === id)!; return getQuestionSlice(all, topic.startIdx, topic.endIdx) }) : all
+      if (!pool.length) { setError('No questions are available for this selection. Please choose another topic.'); return }
+      setSession({ questions: pool, config: { courseId: course.id, courseCode: course.code, courseName: course.name, topicIds, questionCount: bounded(params.get('count'), 20, 1, pool.length), timeLimit: bounded(params.get('time'), 20, 1, 180), mode: params.get('mode') === 'practice' ? 'practice' : 'exam' } })
+    }).catch(() => { if (active) setError('We couldn’t load this question bank. Check your connection and try again.') })
+    return () => { active = false }
+  }, [courseId, query, settings, user?.id, user?.level, user?.faculty, user?.department])
+  const onFinish = useCallback((result: ExamResult) => {
+    const current = useAuthStore.getState().user
+    const alreadySaved = getResults().some(r => r.id === result.id)
     saveResult(result)
-    const newXp = (user?.xp ?? 0) + result.correct * 10 + 50
-    updateUser({ xp: newXp, coins: (user?.coins ?? 0) + 5 })
-
-    const streakData = getStreak()
-    const newAchievements = checkAchievements(
-      { results: [...getResults(), result], gameResults: getGameResults(), streak: streakData.current, xp: newXp },
-      user?.achievements ?? [],
-    )
-    if (newAchievements.length) {
-      updateUser({ achievements: [...(user?.achievements ?? []), ...newAchievements] })
+    let newNames: string[] = []
+    if (!alreadySaved) {
+      const streak = recordActivity()
+      const xp = (current?.xp ?? 0) + result.correct * 10 + 50
+      const earned = checkAchievements({ results: getResults(), gameResults: getGameResults(), streak: streak.current, xp }, current?.achievements ?? [])
+      updateUser({ xp, coins: (current?.coins ?? 0) + 5, streak: streak.current, lastActive: result.createdAt, achievements: [...(current?.achievements ?? []), ...earned] })
+      newNames = earned.map(id => ACHIEVEMENTS.find(a => a.id === id)?.name).filter(Boolean) as string[]
     }
-    const newNames = newAchievements.map(id => ACHIEVEMENTS.find(a => a.id === id)?.name).filter(Boolean) as string[]
-
-    navigate(`/app/result/${result.id}`, { state: { result, questions, newAchievements: newNames } })
-  }, [user, updateUser, navigate, questions])
-
-  if (!questions || !config) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="w-8 h-8 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
-      </div>
-    )
-  }
-
-  return (
-    <ExamRunner
-      questions={questions}
-      config={config}
-      onFinish={onFinish}
-    />
-  )
+    navigate('/app/result/' + result.id, { replace: true, state: { result, questions: result.questions, newAchievements: newNames } })
+  }, [navigate, updateUser])
+  const requestedCourse = getCourseById(courseId ?? '')
+  const blocked = requestedCourse && courseAccess(requestedCourse, user, settings) !== 'available'
+  if (error || blocked) return <div className="min-h-screen flex items-center justify-center p-6"><div className="panel empty-library max-w-md"><BookOpen size={30} /><h1>Practice unavailable</h1><p role="alert">{error || (requestedCourse && ACCESS_MESSAGES[courseAccess(requestedCourse, user, settings)])}</p><Link to="/app/practice" className="text-link"><ArrowLeft size={16} /> Back to practice</Link></div></div>
+  if (!session) return <div className="min-h-screen flex items-center justify-center gap-3 text-sm muted" role="status"><span className="w-5 h-5 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />Preparing your questions...</div>
+  return <ExamRunner key={courseId + query} {...session} onFinish={onFinish} />
 }
 
-function ExamRunner({ questions, config, onFinish }: {
-  questions: Question[]
-  config: ExamConfig
-  onFinish: (result: ReturnType<typeof useExam>['result'] extends null ? never : NonNullable<ReturnType<typeof useExam>['result']>) => void
-}) {
+function ExamRunner({ questions, config, onFinish }: { questions: Question[]; config: ExamConfig; onFinish: (result: ExamResult) => void }) {
   const exam = useExam(config, questions)
-  const [showGrid, setShowGrid] = useState(false)
   const [showSubmit, setShowSubmit] = useState(false)
-  const [direction, setDirection] = useState(1)
+  const [saveError, setSaveError] = useState('')
   const finishedRef = useRef(false)
-
   const isPractice = config.mode === 'practice'
-  const currentAnswer = exam.answers[exam.currentIndex]
   const currentQ = exam.currentQuestion
+  const currentAnswer = exam.answers[exam.currentIndex]
   const answered = Object.keys(exam.answers).length
-
-  useEffect(() => {
-    if (exam.status === 'finished' && exam.result && !finishedRef.current) {
-      finishedRef.current = true
-      onFinish(exam.result as NonNullable<typeof exam.result>)
-    }
-  }, [exam.status, exam.result, onFinish])
-
-  const handleNext = () => { setDirection(1); exam.next() }
-  const handlePrev = () => { setDirection(-1); exam.prev() }
-
-  const isLowTime = exam.timeLeft < 120
   const unanswered = exam.questions.length - answered
-
+  const submitResult = useCallback(() => {
+    if (!exam.result) return
+    try { setSaveError(''); onFinish(exam.result) } catch { setSaveError('Your session is complete, but this browser could not save it. Free some browser storage, then retry. Keep this tab open to preserve your answers.') }
+  }, [exam.result, onFinish])
+  useEffect(() => {
+    if (exam.status === 'finished' && exam.result && !finishedRef.current) { finishedRef.current = true; submitResult() }
+  }, [exam.status, exam.result, submitResult])
+  useEffect(() => {
+    if (exam.status !== 'running') return
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [exam.status])
+  useEffect(() => {
+    const handleKey = (event: KeyboardEvent) => {
+      if (showSubmit || exam.status !== 'running' || event.altKey || event.ctrlKey || event.metaKey || (event.target instanceof HTMLElement && event.target.closest('input,textarea,select,button,a,[role="dialog"]'))) return
+      if (/^[a-d]$/i.test(event.key)) { event.preventDefault(); exam.answer(event.key.toUpperCase()) }
+      else if (event.key === 'ArrowRight') { event.preventDefault(); exam.next() }
+      else if (event.key === 'ArrowLeft') { event.preventDefault(); exam.prev() }
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [exam.answer, exam.next, exam.prev, exam.status, showSubmit])
   if (!currentQ) return null
-
-  return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950">
-      {/* Top bar */}
-      <div className="sticky top-0 z-20 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-100 dark:border-slate-800 px-4 py-2.5">
-        <div className="flex items-center gap-3 max-w-2xl mx-auto">
-          <div className="flex-1 min-w-0">
-            <p className="text-xs text-slate-400 truncate">{config.courseCode}</p>
-            <div className="h-1 bg-slate-200 dark:bg-slate-700 rounded-full mt-1.5 overflow-hidden">
-              <div
-                className="h-full bg-primary-500 rounded-full transition-all duration-300"
-                style={{ width: `${((exam.currentIndex + 1) / exam.questions.length) * 100}%` }}
-              />
-            </div>
-          </div>
-          <div className={cn('flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-sm font-mono font-bold', isLowTime ? 'bg-danger-50 text-danger-500 dark:bg-danger-900/20' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300')}>
-            <Clock size={13} />
-            {formatTime(exam.timeLeft)}
-          </div>
-          <button onClick={() => setShowGrid(true)} className="p-1.5 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
-            <Grid3X3 size={17} />
-          </button>
-        </div>
-      </div>
-
-      {/* Question */}
-      <div className="flex-1 px-4 py-5 max-w-2xl mx-auto w-full">
-        <div className="flex items-center justify-between mb-4">
-          <span className="text-sm font-medium text-slate-400">Q{exam.currentIndex + 1} / {exam.questions.length}</span>
-          <button
-            onClick={() => exam.toggleFlag(exam.currentIndex)}
-            className={cn('flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-xl transition-colors', exam.flagged.has(exam.currentIndex) ? 'bg-warning-100 text-warning-600 dark:bg-warning-900/20' : 'bg-slate-100 text-slate-400 dark:bg-slate-800')}
-          >
-            <Flag size={13} />
-            {exam.flagged.has(exam.currentIndex) ? 'Flagged' : 'Flag'}
-          </button>
-        </div>
-
-        <AnimatePresence mode="wait" custom={direction}>
-          <motion.div
-            key={exam.currentIndex}
-            custom={direction}
-            variants={{ enter: (d: number) => ({ opacity: 0, x: d * 40 }), center: { opacity: 1, x: 0 }, exit: (d: number) => ({ opacity: 0, x: d * -40 }) }}
-            initial="enter" animate="center" exit="exit"
-            transition={{ duration: 0.2 }}
-            className="space-y-4"
-          >
-            <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-card border border-slate-100 dark:border-slate-700">
-              <p className="text-slate-800 dark:text-slate-100 text-base leading-relaxed font-medium">{currentQ.question}</p>
-            </div>
-
-            <div className="space-y-2.5">
-              {currentQ.options.map((opt, i) => {
-                const letter = String.fromCharCode(65 + i)
-                const isSelected = currentAnswer === letter
-                const isCorrect = isPractice && currentAnswer && letter === currentQ.answer
-                const isWrong = isPractice && isSelected && letter !== currentQ.answer
-
-                return (
-                  <button
-                    key={letter}
-                    onClick={() => { if (!isPractice || !currentAnswer) exam.answer(letter) }}
-                    disabled={isPractice && !!currentAnswer}
-                    className={cn(
-                      'w-full flex items-start gap-3 p-4 rounded-xl border text-left transition-all',
-                      isCorrect && 'bg-success-50 border-success-400 dark:bg-success-900/20 dark:border-success-500',
-                      isWrong   && 'bg-danger-50 border-danger-400 dark:bg-danger-900/20 dark:border-danger-500',
-                      isSelected && !isPractice && 'bg-primary-50 border-primary-400 dark:bg-primary-900/20 dark:border-primary-500',
-                      !isSelected && !isCorrect && !isWrong && 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-primary-300 hover:bg-primary-50/50 dark:hover:bg-primary-900/10',
-                    )}
-                  >
-                    <span className={cn(
-                      'w-7 h-7 rounded-lg flex items-center justify-center text-sm font-bold shrink-0 mt-0.5',
-                      isCorrect && 'bg-success-500 text-white',
-                      isWrong   && 'bg-danger-500 text-white',
-                      isSelected && !isPractice && 'bg-primary-500 text-white',
-                      !isSelected && !isCorrect && !isWrong && 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300',
-                    )}>
-                      {letter}
-                    </span>
-                    <span className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">{opt}</span>
-                    {isCorrect && <CheckCircle size={16} className="text-success-500 ml-auto shrink-0 mt-0.5" />}
-                    {isWrong   && <XCircle   size={16} className="text-danger-500 ml-auto shrink-0 mt-0.5" />}
-                  </button>
-                )
-              })}
-            </div>
-
-            {/* Practice mode explanation */}
-            {isPractice && currentAnswer && currentQ.explanation && (
-              <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="bg-primary-50 dark:bg-primary-900/20 rounded-xl p-4 border border-primary-200 dark:border-primary-700">
-                <p className="text-xs font-semibold text-primary-500 mb-1">Explanation</p>
-                <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">{currentQ.explanation}</p>
-              </motion.div>
-            )}
-          </motion.div>
-        </AnimatePresence>
-      </div>
-
-      {/* Bottom nav */}
-      <div className="sticky bottom-0 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-t border-slate-100 dark:border-slate-800 px-4 py-3">
-        <div className="flex items-center gap-2 max-w-2xl mx-auto">
-          <Button variant="outline" onClick={handlePrev} disabled={exam.currentIndex === 0} className="px-3">
-            <ChevronLeft size={18} />
-          </Button>
-
-          {exam.currentIndex < exam.questions.length - 1 ? (
-            <Button onClick={handleNext} fullWidth>
-              Next <ChevronRight size={16} />
-            </Button>
-          ) : (
-            <Button onClick={() => setShowSubmit(true)} fullWidth variant={unanswered > 0 ? 'outline' : 'primary'}>
-              {unanswered > 0 ? `Submit (${unanswered} unanswered)` : 'Submit Exam'}
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* Question grid modal */}
-      <Modal open={showGrid} onClose={() => setShowGrid(false)} title="Question Navigator">
-        <div className="grid grid-cols-8 gap-1.5 mt-1">
-          {exam.questions.map((_, i) => (
-            <button
-              key={i}
-              onClick={() => { exam.goTo(i); setShowGrid(false) }}
-              className={cn(
-                'w-9 h-9 rounded-lg text-xs font-bold transition-all',
-                i === exam.currentIndex && 'ring-2 ring-primary-500 ring-offset-1',
-                exam.answers[i] ? 'bg-primary-500 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300',
-                exam.flagged.has(i) && 'bg-warning-400 text-white',
-              )}
-            >
-              {i + 1}
-            </button>
-          ))}
-        </div>
-        <div className="flex gap-3 mt-4 text-xs text-slate-500">
-          <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-primary-500" /> Answered</span>
-          <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-warning-400" /> Flagged</span>
-          <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-slate-200 dark:bg-slate-700" /> Not answered</span>
-        </div>
-        <Button variant="danger" fullWidth className="mt-4" onClick={() => { setShowGrid(false); setShowSubmit(true) }}>
-          Submit Exam
-        </Button>
-      </Modal>
-
-      {/* Submit confirm */}
-      <Modal open={showSubmit} onClose={() => setShowSubmit(false)} title="Submit Exam?">
-        {unanswered > 0 && (
-          <p className="text-sm text-warning-600 dark:text-warning-400 bg-warning-50 dark:bg-warning-900/20 rounded-xl px-4 py-3 mb-4">
-            You have <strong>{unanswered}</strong> unanswered question{unanswered > 1 ? 's' : ''}.
-          </p>
-        )}
-        <p className="text-sm text-slate-600 dark:text-slate-400 mb-5">
-          Answered {answered} of {exam.questions.length} questions.
-          This cannot be undone.
-        </p>
-        <div className="flex gap-3">
-          <Button variant="outline" onClick={() => setShowSubmit(false)} className="flex-1">Cancel</Button>
-          <Button onClick={() => { setShowSubmit(false); exam.finish() }} className="flex-1">Submit</Button>
-        </div>
-      </Modal>
-    </div>
-  )
+  return <div className="exam-room">
+    <header className="exam-header"><Brand /><div className="exam-header-info"><strong>{config.courseCode} <span className="muted font-normal"> / {isPractice ? 'Practice session' : 'Timed exam'}</span></strong><p>{config.courseName}</p></div><div className={'exam-timer ' + (!isPractice && exam.timeLeft < 120 ? 'low' : '')} role="timer" aria-label={isPractice ? 'Time spent' : 'Time remaining'}><Clock size={17} />{formatTime(isPractice ? exam.elapsed : exam.timeLeft)}</div></header>
+    <div className="exam-layout"><div><section className="panel exam-question-panel">
+      <div className="question-meta"><span>QUESTION <strong className="text-primary-500">{String(exam.currentIndex + 1).padStart(2, '0')}</strong> OF {String(exam.questions.length).padStart(2, '0')}</span><button onClick={() => exam.toggleFlag(exam.currentIndex)} aria-pressed={exam.flagged.has(exam.currentIndex)} className={exam.flagged.has(exam.currentIndex) ? 'flagged' : ''}><Flag size={14} />{exam.flagged.has(exam.currentIndex) ? 'Flagged for review' : 'Flag for review'}</button></div>
+      <h1>{currentQ.question}</h1>
+      <div className="exam-options" role="group" aria-label="Answer choices">{currentQ.options.map((option, i) => {
+        const letter = String.fromCharCode(65 + i)
+        const selected = currentAnswer === letter
+        const correct = isPractice && !!currentAnswer && letter === currentQ.answer
+        const wrong = isPractice && selected && letter !== currentQ.answer
+        return <button key={exam.currentIndex + letter} aria-pressed={selected} className={'exam-option ' + (correct ? 'correct' : wrong ? 'wrong' : selected ? 'selected' : '')} onClick={() => exam.answer(letter)} disabled={exam.status !== 'running' || (isPractice && !!currentAnswer)}><span>{letter}</span><span>{option}</span>{correct && <CheckCircle2 size={18} aria-label="Correct answer" />}{wrong && <XCircle size={18} aria-label="Incorrect answer" />}</button>
+      })}</div>
+      {isPractice && currentAnswer && <div className="exam-explanation" role="status"><strong>{currentAnswer === currentQ.answer ? 'Correct.' : 'Incorrect. The correct answer is ' + currentQ.answer + '.'}</strong>{currentQ.explanation || 'Review the highlighted answer before moving on.'}</div>}
+      <div className="exam-actions"><Button variant="outline" disabled={exam.currentIndex === 0} onClick={exam.prev}><ChevronLeft size={15} />Previous</Button>{exam.currentIndex < exam.questions.length - 1 ? <Button onClick={exam.next}>Next question<ChevronRight size={15} /></Button> : <Button onClick={() => setShowSubmit(true)}>Finish session <CheckCircle2 size={15} /></Button>}</div>
+    </section><p className="exam-keyboard-note">Use A–D to choose an answer · Arrow keys to move between questions</p></div>
+    <aside><section className="panel exam-navigator"><h2>Your session</h2><p>{answered} of {exam.questions.length} answered</p><div className="exam-progress" role="progressbar" aria-label="Questions answered" aria-valuenow={answered} aria-valuemin={0} aria-valuemax={exam.questions.length}><span style={{ width: exam.progress + '%' }} /></div><div className="question-grid">{exam.questions.map((_, i) => <button key={i} aria-label={'Question ' + (i + 1) + (exam.answers[i] ? ', answered' : ', unanswered') + (exam.flagged.has(i) ? ', flagged' : '')} aria-current={i === exam.currentIndex ? 'step' : undefined} className={(exam.answers[i] ? 'answered ' : '') + (exam.flagged.has(i) ? 'flagged ' : '') + (i === exam.currentIndex ? 'current' : '')} onClick={() => exam.goTo(i)}>{i + 1}</button>)}</div><div className="grid-legend"><span><i className="done" />Answered</span><span><i className="flag" />Flagged</span><span><i />To do</span></div><Button variant="outline" fullWidth onClick={() => setShowSubmit(true)}>Finish session</Button></section><p className="exam-aside-note"><ShieldCheck size={16} />{isPractice ? 'Practice mode has no time limit. Answers appear after each question.' : 'Your timer keeps running if you leave this tab. Answers are submitted when time is up.'}</p></aside></div>
+    <Modal open={showSubmit} onClose={() => setShowSubmit(false)} title="Submit answers?"><p className="text-sm muted leading-relaxed mb-4">You’ve answered {answered} of {exam.questions.length} questions.{unanswered > 0 ? ' Unanswered questions will be marked as skipped.' : ' Submit to view your results.'}</p>{exam.flagged.size > 0 && <p className="text-sm text-warning-600 mb-5">{exam.flagged.size} questions are still flagged for review.</p>}<div className="flex gap-3"><Button variant="outline" fullWidth onClick={() => setShowSubmit(false)}>Continue test</Button><Button fullWidth onClick={() => { setShowSubmit(false); exam.finish() }}>Submit answers</Button></div></Modal>
+    <Modal open={!!saveError} onClose={() => {}} title="Your results need saving"><p role="alert" className="text-sm muted leading-relaxed mb-4">{saveError}</p><Button fullWidth onClick={submitResult}>Retry saving</Button></Modal>
+  </div>
 }

@@ -6,9 +6,11 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { AchievementToast, useAchievementToasts } from '@/components/ui/AchievementToast'
 import { ACHIEVEMENTS, checkAchievements } from '@/data/achievements'
+import { courseAccess } from '@/services/access'
+import { useAcademicStore } from '@/stores/academicStore'
 import { COURSES } from '@/data/courses'
 import { loadQuestions } from '@/services/questions'
-import { saveGameResult } from '@/services/games'
+import { saveGameResult, getGameResults } from '@/services/games'
 import { getResults } from '@/services/db'
 import { getStreak } from '@/services/streak'
 import { useAuthStore } from '@/stores/authStore'
@@ -34,31 +36,35 @@ export function TimeAttackPage() {
   const [selected, setSelected] = useState<string | null>(null)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
+  const deadline = useRef(0)
+  const awarded = useRef(false)
+  const answerTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [loadError, setLoadError] = useState('')
+  useEffect(() => () => { if (answerTimer.current) clearTimeout(answerTimer.current) }, [])
+
   useEffect(() => {
-    const unlocked = COURSES.filter(c => !c.locked && c.qCount > 0)
+    const unlocked = COURSES.filter(c => courseAccess(c, user, useAcademicStore.getState().settings) === 'available')
     Promise.all(unlocked.map(c => loadQuestions(c.id))).then(pools => {
+      if (!pools.flat().length) { setLoadError('No questions are available.'); return }
       setPool(shuffle(pools.flat()))
       setStatus('ready')
-    })
+    }).catch(() => setLoadError('The question bank could not load. Please try again.'))
   }, [])
 
-  const startTimer = useCallback(() => {
-    if (timerRef.current) return
-    timerRef.current = setInterval(() => {
-      setTimeLeft(t => {
-        if (t <= 1) {
-          clearInterval(timerRef.current!)
-          timerRef.current = null
-          setStatus('done')
-          return 0
-        }
-        return t - 1
-      })
-    }, 1000)
-  }, [])
+  const startTimer = useCallback(() => { deadline.current = Date.now() + START_TIME * 1000 }, [])
+  useEffect(() => {
+    if (status !== 'playing') return
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000))
+      setTimeLeft(remaining)
+      if (!remaining) setStatus('done')
+    }
+    timerRef.current = setInterval(tick, 250)
+    return () => { if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null } }
+  }, [status])
 
   const handleAnswer = useCallback((letter: string) => {
-    if (selected !== null) return
+    if (selected !== null || !['ready', 'playing'].includes(status)) return
     if (status === 'ready') {
       setStatus('playing')
       startTimer()
@@ -71,19 +77,22 @@ export function TimeAttackPage() {
     setTotal(t => t + 1)
     if (isCorrect) {
       setCorrect(c => c + 1)
-      setTimeLeft(t => Math.min(t + 2, START_TIME + 60))
+      deadline.current = Math.min(deadline.current + 2000, Date.now() + (START_TIME + 60) * 1000)
+      setTimeLeft(Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000)))
     } else {
-      setTimeLeft(t => Math.max(0, t - 3))
+      deadline.current -= 3000
+      setTimeLeft(Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000)))
     }
 
-    setTimeout(() => {
+    answerTimer.current = setTimeout(() => {
       setPoolIndex(i => i + 1)
       setSelected(null)
     }, 600)
   }, [selected, status, pool, poolIndex, startTimer])
 
   useEffect(() => {
-    if (status === 'done') {
+    if (status === 'done' && !awarded.current) {
+      awarded.current = true
       if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null }
 
       saveGameResult({ gameId: 'timeattack', score: correct, details: `${correct} correct` })
@@ -93,7 +102,7 @@ export function TimeAttackPage() {
 
       const streakData = getStreak()
       const newAchievements = checkAchievements(
-        { results: getResults(), gameResults: [], streak: streakData.current, xp: newXp },
+        { results: getResults(), gameResults: getGameResults(), streak: streakData.current, xp: newXp },
         user?.achievements ?? [],
       )
       if (newAchievements.length) {
@@ -101,12 +110,12 @@ export function TimeAttackPage() {
         toasts.push(newAchievements.map(id => ACHIEVEMENTS.find(a => a.id === id)?.name ?? id))
       }
     }
-    return () => { if (timerRef.current) clearInterval(timerRef.current) }
   }, [status])
 
   const currentQ = pool[poolIndex % Math.max(1, pool.length)]
   const isLowTime = timeLeft <= 10
 
+  if (loadError) return <Card padding="lg"><p role="alert" className="mb-4">{loadError}</p><Button onClick={() => navigate('/app/games')}>Back to challenges</Button></Card>
   if (status === 'loading') {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -138,7 +147,7 @@ export function TimeAttackPage() {
             <div className="text-xs text-success-500 font-medium">+{correct * 5} XP · +{correct} coins</div>
             <div className="grid grid-cols-2 gap-3">
               <Button variant="outline" fullWidth onClick={() => {
-                setStatus('ready'); setCorrect(0); setTotal(0); setTimeLeft(START_TIME); setPoolIndex(0); setSelected(null); setPool(p => shuffle([...p]))
+                awarded.current = false; deadline.current = 0; setStatus('ready'); setCorrect(0); setTotal(0); setTimeLeft(START_TIME); setPoolIndex(0); setSelected(null); setPool(p => shuffle([...p]))
               }}>
                 Play Again
               </Button>
@@ -146,7 +155,7 @@ export function TimeAttackPage() {
             </div>
           </Card>
         </motion.div>
-        {toasts.current && <AchievementToast message={toasts.current} onDone={toasts.pop} />}
+        {toasts.current && <AchievementToast key={toasts.current} message={toasts.current} onDone={toasts.pop} />}
       </div>
     )
   }
@@ -187,7 +196,7 @@ export function TimeAttackPage() {
         </div>
       )}
 
-      <AnimatePresence mode="wait">
+      <>
         <motion.div
           key={poolIndex}
           initial={{ opacity: 0, y: 16 }}
@@ -231,9 +240,9 @@ export function TimeAttackPage() {
             })}
           </div>
         </motion.div>
-      </AnimatePresence>
+      </>
 
-      {toasts.current && <AchievementToast message={toasts.current} onDone={toasts.pop} />}
+      {toasts.current && <AchievementToast key={toasts.current} message={toasts.current} onDone={toasts.pop} />}
     </div>
   )
 }

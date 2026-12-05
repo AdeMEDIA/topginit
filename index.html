@@ -3,21 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#6366f1" />
-    <meta name="description" content="FUOYE CBT Practice Platform — TopG" />
+    <meta name="theme-color" content="#182b3a" />
+    <meta name="description" content="CBT practice, timed tests, course documents, revision notes, and performance tracking for FUOYE students." />
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
-    <title>TopG CBT</title>
+    <title>TopG — CBT Practice &amp; Study Materials</title>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>TopG needs JavaScript to run practice sessions. Please enable it in your browser.</noscript>
     <script>
       if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.getRegistrations().then(regs => {
-          regs.forEach(r => r.unregister())
-        })
-        caches.keys().then(keys => keys.forEach(k => caches.delete(k)))
+        navigator.serviceWorker.getRegistrations().then(registrations => {
+          registrations.forEach(registration => {
+            if (registration.active?.scriptURL === new URL('/sw.js', location.origin).href) registration.unregister()
+          })
+        }).catch(() => {})
       }
     </script>
     <script type="module" src="/src/main.tsx"></script>

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Home, RotateCcw, ChevronDown, ChevronUp, CheckCircle, XCircle, Minus } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { Card } from '@/components/ui/Card'
@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/Badge'
 import { ProgressRing } from '@/components/ui/ProgressRing'
 import { AchievementToast, useAchievementToasts } from '@/components/ui/AchievementToast'
 import { formatTime, getGrade } from '@/lib/utils'
+import { getResults } from '@/services/db'
 import type { ExamResult } from '@/types/exam'
 import type { Question } from '@/types/question'
 
@@ -18,26 +19,26 @@ export function ResultPage() {
   const navigate = useNavigate()
   const routeState = location.state as LocationState | null
   const toasts = useAchievementToasts()
-  const [initialized, setInitialized] = useState(false)
+  const initialized = useRef(false)
+  const { resultId } = useParams()
 
-  const result = routeState?.result ?? null
-  const questions = routeState?.questions ?? []
+  const result = routeState && routeState.result.id === resultId ? routeState.result : getResults().find(r => r.id === resultId) ?? null
+  const questions = result?.questions ?? routeState?.questions ?? []
   const newAchievements = routeState?.newAchievements ?? []
 
-  if (!initialized && newAchievements.length) {
-    setInitialized(true)
-    toasts.push(newAchievements)
-  }
+  useEffect(() => {
+    if (!initialized.current && newAchievements.length) { initialized.current = true; toasts.push(newAchievements) }
+  }, [newAchievements, toasts])
 
   if (!result) {
-    navigate('/app/practice')
-    return null
+    return <div className="panel empty-library"><h1>Session not found</h1><p>This session may belong to another profile or browser.</p><Link to="/app/practice" className="text-link">Back to practice</Link></div>
   }
 
   const grade = getGrade(result.score)
 
   return (
     <div className="space-y-5 pb-8">
+      <div className="page-heading"><div><span className="eyebrow">{result.courseCode}</span><h1>{result.mode === 'exam' ? 'Exam results' : 'Practice results'}</h1><p>{result.total} questions · {new Date(result.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</p></div></div>
       {/* Score card */}
       <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: 'spring', stiffness: 280, damping: 20 }}>
         <Card padding="lg" className="text-center bg-gradient-to-br from-slate-800 to-slate-900 dark:from-slate-800 dark:to-slate-900 border-0 text-white">
@@ -73,7 +74,7 @@ export function ResultPage() {
         <Button variant="outline" onClick={() => navigate('/app/dashboard')}>
           <Home size={16} /> Home
         </Button>
-        <Button onClick={() => navigate(-2)}>
+        <Button onClick={() => navigate('/app/practice/' + result.courseId)}>
           <RotateCcw size={16} /> Try Again
         </Button>
       </div>
@@ -90,7 +91,7 @@ export function ResultPage() {
         </div>
       )}
 
-      {toasts.current && <AchievementToast message={toasts.current} onDone={toasts.pop} />}
+      {toasts.current && <AchievementToast key={toasts.current} message={toasts.current} onDone={toasts.pop} />}
     </div>
   )
 }
@@ -105,6 +106,7 @@ function QuestionReview({ question, index, userAnswer }: { question: Question; i
       <Card padding="none" className="overflow-hidden">
         <button
           className="w-full flex items-start gap-3 p-4 text-left"
+          aria-expanded={open}
           onClick={() => setOpen(o => !o)}
         >
           <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${isSkipped ? 'bg-slate-100 dark:bg-slate-700' : isCorrect ? 'bg-success-100 dark:bg-success-900/20' : 'bg-danger-100 dark:bg-danger-900/20'}`}>
@@ -120,11 +122,11 @@ function QuestionReview({ question, index, userAnswer }: { question: Question; i
             <div className="flex items-center gap-2 mt-1">
               {!isSkipped && (
                 <Badge variant={isCorrect ? 'success' : 'danger'} className="text-xs">
-                  {userAnswer} — {isCorrect ? 'Correct' : 'Wrong'}
+                  {userAnswer} — {isCorrect ? 'Correct' : 'Incorrect'}
                 </Badge>
               )}
               {isSkipped && <Badge variant="muted" className="text-xs">Skipped</Badge>}
-              {!isCorrect && <Badge variant="success" className="text-xs">Ans: {question.answer}</Badge>}
+              {!isCorrect && <Badge variant="success" className="text-xs">Correct answer: {question.answer}</Badge>}
             </div>
           </div>
           {open ? <ChevronUp size={16} className="text-slate-400 shrink-0 mt-1" /> : <ChevronDown size={16} className="text-slate-400 shrink-0 mt-1" />}

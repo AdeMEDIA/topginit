@@ -1,3 +1,5 @@
+import type { Question } from './question'
+
 export type ExamMode = 'exam' | 'practice'
 
 export interface ExamConfig {
@@ -27,6 +29,7 @@ export interface ExamResult {
   total: number
   timeTaken: number
   mode: ExamMode
+  questions?: Question[]
   answers: Record<number, string>
   createdAt: string
 }

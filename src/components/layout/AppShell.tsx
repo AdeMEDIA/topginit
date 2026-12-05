@@ -1,29 +1,10 @@
 import { useEffect } from 'react'
-import { Outlet } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
 import { Header } from './Header'
 import { BottomNav } from './BottomNav'
 import { Sidebar } from './Sidebar'
-import { recordActivity } from '@/services/streak'
-import { useAuthStore } from '@/stores/authStore'
-
 export function AppShell() {
-  const { updateUser } = useAuthStore()
-
-  useEffect(() => {
-    const s = recordActivity()
-    updateUser({ streak: s.current, lastActive: new Date().toISOString() })
-  }, [])
-
-  return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex">
-      <Sidebar />
-      <div className="flex-1 flex flex-col min-w-0">
-        <Header />
-        <main className="flex-1 px-4 py-4 pb-20 lg:pb-4 max-w-4xl w-full mx-auto">
-          <Outlet />
-        </main>
-      </div>
-      <BottomNav />
-    </div>
-  )
+  const { pathname } = useLocation()
+  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+  return <div className="app-shell"><a href="#main-content" className="skip-link">Skip to content</a><Sidebar /><div className="app-body"><Header /><main id="main-content" tabIndex={-1} className="app-main"><Outlet /></main><footer className="workspace-footer"><span>© {new Date().getFullYear()} TopG</span><span>Practice · Study materials · Results</span></footer></div><BottomNav /></div>
 }

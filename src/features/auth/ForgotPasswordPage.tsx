@@ -1,59 +1,35 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Mail, ArrowLeft, CheckCircle } from 'lucide-react'
-import { motion } from 'framer-motion'
+import { ArrowLeft } from 'lucide-react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
+import { supabase, localPreview } from '@/lib/backend'
+import { requestPasswordReset, authErrorMessage } from '@/services/auth'
 import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
+import { AuthLayout } from './AuthLayout'
+import { emailSchema } from './validation'
 
+const schema = z.object({ email: emailSchema })
 export function ForgotPasswordPage() {
-  const [email, setEmail] = useState('')
-  const [sent, setSent] = useState(false)
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    setSent(true)
+  const [sentTo, setSentTo] = useState('')
+  const [error, setError] = useState('')
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema) })
+  const submit = async ({ email }: z.infer<typeof schema>) => {
+    setError('')
+    try { await requestPasswordReset(email); setSentTo(email) }
+    catch (error) { setError(authErrorMessage(error, 'Unable to send a reset link. Please try again.')) }
   }
-
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary-50 to-slate-100 dark:from-slate-950 dark:to-slate-900 p-4">
-      <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-sm">
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-primary-500 mb-3 shadow-glow">
-            <span className="text-2xl font-display font-black text-white">T</span>
-          </div>
-          <h1 className="text-2xl font-display font-bold text-slate-900 dark:text-white">Reset password</h1>
-          <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">We'll send a reset link to your email</p>
-        </div>
-
-        <div className="bg-white dark:bg-slate-800 rounded-3xl shadow-card-lg p-6">
-          {sent ? (
-            <div className="text-center py-4 space-y-3">
-              <CheckCircle size={48} className="text-success-500 mx-auto" />
-              <p className="font-medium text-slate-800 dark:text-white">Check your email</p>
-              <p className="text-sm text-slate-500">If an account exists for <strong>{email}</strong>, we sent a reset link.</p>
-            </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <Input
-                label="Email"
-                type="email"
-                placeholder="you@fuoye.edu.ng"
-                leftIcon={<Mail size={16} />}
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                required
-              />
-              <Button type="submit" fullWidth>Send Reset Link</Button>
-            </form>
-          )}
-        </div>
-
-        <div className="text-center mt-6">
-          <Link to="/auth/signin" className="inline-flex items-center gap-1.5 text-sm text-primary-500 hover:underline">
-            <ArrowLeft size={14} /> Back to sign in
-          </Link>
-        </div>
-      </motion.div>
+  return <AuthLayout title={sentTo ? 'Check your email' : 'Forgot password?'} description={sentTo ? undefined : 'Enter your account email to request a reset link.'}>
+    <div className="account-actions">
+      {!supabase ? <p className="account-notice">{localPreview ? 'Email recovery is unavailable in local preview. Use the password you registered with in this browser.' : 'Password recovery is not available yet. Please contact the administrator.'}</p> : sentTo ? <div className="account-notice" role="status"><p>If an account exists for <strong>{sentTo}</strong>, you will receive a password reset link. Check your inbox and spam folder.</p><p>Open the newest link directly from your email in this browser. Each link works once.</p></div> :
+        <form className="account-form" onSubmit={handleSubmit(submit)} noValidate aria-busy={isSubmitting}>
+          {error && <p className="account-alert" role="alert">{error}</p>}
+          <Input type="email" label="Email address" required readOnly={isSubmitting} autoComplete="email" autoCapitalize="none" spellCheck={false} placeholder="you@example.com" error={errors.email?.message} {...register('email')} />
+          <Button type="submit" fullWidth loading={isSubmitting} className="account-submit">{isSubmitting ? 'Sending link...' : 'Send reset link'}</Button>
+        </form>}
+      <Link to="/auth/signin" className="account-link account-back"><ArrowLeft size={15} /> Back to log in</Link>
     </div>
-  )
+  </AuthLayout>
 }

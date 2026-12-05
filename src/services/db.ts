@@ -1,15 +1,17 @@
+import { userStorageKey } from './storage'
 import type { ExamResult } from '@/types/exam'
 import { STORAGE_KEYS } from '@/lib/constants'
 
 export function saveResult(result: ExamResult): void {
   const results = getResults()
+  if (results.some(r => r.id === result.id)) return
   results.push(result)
-  localStorage.setItem(STORAGE_KEYS.RESULTS, JSON.stringify(results))
+  localStorage.setItem(userStorageKey(STORAGE_KEYS.RESULTS), JSON.stringify(results))
 }
 
 export function getResults(): ExamResult[] {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEYS.RESULTS) || '[]')
+    return JSON.parse(localStorage.getItem(userStorageKey(STORAGE_KEYS.RESULTS)) || '[]')
   } catch {
     return []
   }
@@ -31,7 +33,7 @@ type AllProgress = Record<string, CourseProgress>
 
 export function getProgress(): AllProgress {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEYS.PROGRESS) || '{}')
+    return JSON.parse(localStorage.getItem(userStorageKey(STORAGE_KEYS.PROGRESS)) || '{}')
   } catch {
     return {}
   }
@@ -47,5 +49,5 @@ export function updateProgress(courseId: string, topicId: string, correct: numbe
     total: prev.total + total,
     lastAttempt: new Date().toISOString(),
   }
-  localStorage.setItem(STORAGE_KEYS.PROGRESS, JSON.stringify(all))
+  localStorage.setItem(userStorageKey(STORAGE_KEYS.PROGRESS), JSON.stringify(all))
 }

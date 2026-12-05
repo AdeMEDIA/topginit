@@ -1,3 +1,4 @@
+import { userStorageKey, localDate } from './storage'
 import { STORAGE_KEYS } from '@/lib/constants'
 
 interface StreakData {
@@ -8,20 +9,20 @@ interface StreakData {
 }
 
 function today(): string {
-  return new Date().toISOString().slice(0, 10)
+  return localDate()
 }
 
 function yesterday(): string {
   const d = new Date()
   d.setDate(d.getDate() - 1)
-  return d.toISOString().slice(0, 10)
+  return localDate(d)
 }
 
 export function getStreak(): StreakData {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEYS.STREAK) || 'null') ?? {
-      current: 0, longest: 0, lastActive: '', history: [],
-    }
+    const data = JSON.parse(localStorage.getItem(userStorageKey(STORAGE_KEYS.STREAK)) || 'null')
+    if (!data || !Array.isArray(data.history)) return { current: 0, longest: 0, lastActive: '', history: [] }
+    return { ...data, current: [today(), yesterday()].includes(data.lastActive) ? data.current : 0 }
   } catch {
     return { current: 0, longest: 0, lastActive: '', history: [] }
   }
@@ -39,6 +40,6 @@ export function recordActivity(): StreakData {
   const history = [...new Set([...data.history, t])].slice(-365)
 
   const updated: StreakData = { current, longest, lastActive: t, history }
-  localStorage.setItem(STORAGE_KEYS.STREAK, JSON.stringify(updated))
+  localStorage.setItem(userStorageKey(STORAGE_KEYS.STREAK), JSON.stringify(updated))
   return updated
 }

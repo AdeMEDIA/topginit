@@ -1,99 +1,33 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { BookOpen, Lock, ChevronRight, LayoutGrid, List } from 'lucide-react'
-import { motion } from 'framer-motion'
-import { Card } from '@/components/ui/Card'
-import { Badge } from '@/components/ui/Badge'
-import { useAuthStore } from '@/stores/authStore'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Search, BookOpen, LockKeyhole, SlidersHorizontal } from 'lucide-react'
 import { COURSES } from '@/data/courses'
-import type { Course } from '@/types/course'
+import { getResults } from '@/services/db'
+import { courseAccess, isEnrolled, activeSemester, ACCESS_LABELS } from '@/services/access'
+import { useAcademicStore } from '@/stores/academicStore'
+import { useAuthStore } from '@/stores/authStore'
+import { CourseTile } from '@/components/ui/CourseTile'
 
 export function PracticePage() {
   const { user } = useAuthStore()
-  const navigate = useNavigate()
-  const [view, setView] = useState<'grid' | 'list'>('list')
-
-  const available = COURSES.filter(c =>
-    (c.department === 'all' || c.department === (user?.department ?? '')) &&
-    c.level === (user?.level ?? '100'),
-  )
-
-  const ready  = available.filter(c => !c.locked && c.qCount > 0)
-  const coming = available.filter(c =>  c.locked || c.qCount === 0)
-
-  return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-display font-bold text-slate-900 dark:text-white">Practice</h1>
-          <p className="text-sm text-slate-500 mt-0.5">{user?.level}L • {user?.semester} Semester</p>
-        </div>
-        <div className="flex gap-1">
-          {([['list', List], ['grid', LayoutGrid]] as const).map(([v, Icon]) => (
-            <button
-              key={v}
-              onClick={() => setView(v)}
-              className={`p-2 rounded-xl transition-colors ${view === v ? 'bg-primary-50 text-primary-500 dark:bg-primary-900/20' : 'text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
-            >
-              <Icon size={17} />
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {ready.length > 0 && (
-        <section>
-          <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Available</h2>
-          <div className={view === 'grid' ? 'grid grid-cols-2 gap-3' : 'space-y-2'}>
-            {ready.map((c, i) => (
-              <CourseCard key={c.id} course={c} index={i} view={view} onClick={() => navigate(`/app/practice/${c.id}`)} />
-            ))}
-          </div>
-        </section>
-      )}
-
-      {coming.length > 0 && (
-        <section>
-          <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Coming Soon</h2>
-          <div className={view === 'grid' ? 'grid grid-cols-2 gap-3' : 'space-y-2'}>
-            {coming.map((c, i) => (
-              <CourseCard key={c.id} course={c} index={i} view={view} locked />
-            ))}
-          </div>
-        </section>
-      )}
-    </div>
-  )
-}
-
-function CourseCard({ course, index, view, onClick, locked }: {
-  course: Course; index: number; view: 'grid' | 'list'; onClick?: () => void; locked?: boolean
-}) {
-  const isGrid = view === 'grid'
-  return (
-    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.04 }}>
-      <Card
-        hover={!locked}
-        padding="md"
-        className={`${locked ? 'opacity-55' : 'cursor-pointer'} ${isGrid ? 'flex flex-col gap-2' : 'flex items-center gap-4'}`}
-        onClick={locked ? undefined : onClick}
-      >
-        <div className={`rounded-xl flex items-center justify-center shrink-0 ${isGrid ? 'w-10 h-10' : 'w-11 h-11'} ${locked ? 'bg-slate-100 dark:bg-slate-700' : 'bg-primary-50 dark:bg-primary-900/20'}`}>
-          {locked ? <Lock size={16} className="text-slate-400" /> : <BookOpen size={18} className="text-primary-500" />}
-        </div>
-        <div className={isGrid ? '' : 'flex-1 min-w-0'}>
-          <p className="font-medium text-sm text-slate-800 dark:text-slate-200 truncate">{course.name}</p>
-          <p className="text-xs text-slate-400 mt-0.5">{course.code}{!locked && course.qCount > 0 ? ` • ${course.qCount}q` : ''}</p>
-        </div>
-        {!isGrid && (
-          locked
-            ? <Badge variant="muted">Soon</Badge>
-            : <div className="flex items-center gap-2 shrink-0">
-                <Badge variant="primary">{course.topics.length} topics</Badge>
-                <ChevronRight size={16} className="text-slate-400" />
-              </div>
-        )}
-      </Card>
-    </motion.div>
-  )
+  const { settings } = useAcademicStore()
+  const [params, setParams] = useSearchParams()
+  const query = params.get('q') ?? ''
+  const [semester, setSemester] = useState('all')
+  const results = getResults()
+  const enrolled = COURSES.filter(c => isEnrolled(c, user))
+  const matches = enrolled.filter(c => (semester === 'all' || c.semester === semester) &&
+    (c.name + ' ' + c.code + ' ' + c.topics.map(t => t.name).join(' ')).toLowerCase().includes(query.toLowerCase().trim()))
+  const ready = matches.filter(c => courseAccess(c, user, settings) === 'available')
+  const pending = matches.filter(c => courseAccess(c, user, settings) === 'questions-pending')
+  const locked = matches.filter(c => courseAccess(c, user, settings) === 'semester-locked')
+  return <div className="page-enter space-y-7">
+    <div className="page-heading"><div><span className="eyebrow">{user?.level} LEVEL · {activeSemester(settings, user?.level).toUpperCase()} SEMESTER</span><h1>Practice</h1><p>Select a course to practise questions or take a timed test.</p></div><span className="library-count"><BookOpen size={17} /> {enrolled.filter(c => courseAccess(c, user, settings) === 'available').length} available</span></div>
+    <div className="library-toolbar"><span className="text-sm font-semibold">My courses</span><div className="library-controls"><div className="library-search"><Search size={17} /><input aria-label="Filter courses" placeholder="Search courses or topics" value={query} onChange={e => setParams(e.target.value ? { q: e.target.value } : {}, { replace: true })} /></div><label className="semester-filter"><SlidersHorizontal size={16} /><select aria-label="Filter by semester" value={semester} onChange={e => setSemester(e.target.value)}><option value="all">All semesters</option><option value="1st">1st semester</option><option value="2nd">2nd semester</option></select></label></div></div>
+    {ready.length > 0 && <section><div className="section-heading"><h2>Available courses <span className="count-pill">{ready.length}</span></h2></div><div className="course-grid">{ready.map(c => { const cr = results.filter(r => r.courseId === c.id); return <CourseTile key={c.id} course={c} attempts={cr.length} score={cr.length ? Math.round(cr.reduce((s, r) => s + r.score, 0) / cr.length) : undefined} /> })}</div></section>}
+    {pending.length > 0 && <section><div className="section-heading"><div><h2>Awaiting questions <span className="count-pill">{pending.length}</span></h2><p>These courses are registered for your programme. Question banks have not been published yet.</p></div></div><div className="coming-grid">{pending.map(c => <div className="coming-course" key={c.id}><BookOpen size={18} /><div><strong>{c.code}</strong><p>{c.name === c.code ? 'Course details pending' : c.name}</p></div><span>Awaiting questions</span></div>)}</div></section>}
+    {locked.length > 0 && <section><div className="section-heading"><div><h2>Second semester <LockKeyhole size={16} className="inline ml-1 muted" /></h2><p>The administrator will open these courses when second semester begins.</p></div></div><div className="coming-grid">{locked.map(c => <div className="coming-course semester-locked" key={c.id}><LockKeyhole size={18} /><div><strong>{c.code}</strong><p>{c.name}</p></div><span>{ACCESS_LABELS['semester-locked']}</span></div>)}</div></section>}
+    {!matches.length && <div className="panel empty-library"><Search size={30} /><h2>{enrolled.length ? 'No matching courses' : 'No courses published for this programme'}</h2><p>{enrolled.length ? 'Try another course name or semester.' : 'Your registered courses will appear here once they are added.'}</p>{enrolled.length > 0 && <button className="text-link" onClick={() => { setParams({}); setSemester('all') }}>Clear filters</button>}</div>}
+    <Link to="/app/library" className="text-link">Browse study materials →</Link>
+  </div>
 }

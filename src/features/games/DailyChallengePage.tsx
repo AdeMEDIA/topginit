@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Calendar, CheckCircle, XCircle, Clock } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -6,9 +6,12 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { AchievementToast, useAchievementToasts } from '@/components/ui/AchievementToast'
 import { ACHIEVEMENTS, checkAchievements } from '@/data/achievements'
+import { courseAccess } from '@/services/access'
+import { useAcademicStore } from '@/stores/academicStore'
 import { COURSES } from '@/data/courses'
 import { loadQuestions } from '@/services/questions'
-import { saveGameResult, isTodayPlayed, setDailyPlayedDate, secondsUntilMidnight } from '@/services/games'
+import { localDate } from '@/services/storage'
+import { saveGameResult, getGameResults, isTodayPlayed, setDailyPlayedDate, secondsUntilMidnight } from '@/services/games'
 import { getResults } from '@/services/db'
 import { getStreak } from '@/services/streak'
 import { useAuthStore } from '@/stores/authStore'
@@ -37,7 +40,7 @@ function seededShuffle<T>(arr: T[], rng: () => number): T[] {
 }
 
 function getDailyQuestions(allQuestions: Question[], dateStr: string): Question[] {
-  const seed = dateStr.split('').reduce((s, c) => s + c.charCodeAt(0), 0)
+  const seed = dateStr.split('').reduce((s, c) => Math.imul(s ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261)
   const rng = seedRng(seed)
   const shuffled = seededShuffle(allQuestions, rng)
   return shuffled.slice(0, 10)
@@ -48,6 +51,9 @@ export function DailyChallengePage() {
   const { user, updateUser } = useAuthStore()
   const toasts = useAchievementToasts()
 
+  const answerTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [loadError, setLoadError] = useState('')
+  useEffect(() => () => { if (answerTimer.current) clearTimeout(answerTimer.current) }, [])
   const [status, setStatus] = useState<DCStatus>('loading')
   const [questions, setQuestions] = useState<Question[]>([])
   const [index, setIndex] = useState(0)
@@ -57,15 +63,16 @@ export function DailyChallengePage() {
 
   useEffect(() => {
     if (isTodayPlayed()) { setStatus('already-played'); return }
-    const unlocked = COURSES.filter(c => !c.locked && c.qCount > 0)
-    const today = new Date().toISOString().slice(0, 10)
+    const unlocked = COURSES.filter(c => courseAccess(c, user, useAcademicStore.getState().settings) === 'available')
+    const today = localDate()
 
     Promise.all(unlocked.map(c => loadQuestions(c.id))).then(pools => {
       const combined = pools.flat()
       const daily = getDailyQuestions(combined, today)
       setQuestions(daily)
+      if (!daily.length) { setLoadError('No challenge questions are available.'); return }
       setStatus('playing')
-    })
+    }).catch(() => setLoadError('The question bank could not load. Please try again.'))
   }, [])
 
   useEffect(() => {
@@ -79,7 +86,7 @@ export function DailyChallengePage() {
     setSelected(letter)
     setAnswers(a => ({ ...a, [index]: letter }))
 
-    setTimeout(() => {
+    answerTimer.current = setTimeout(() => {
       if (index < questions.length - 1) {
         setIndex(i => i + 1)
         setSelected(null)
@@ -97,7 +104,7 @@ export function DailyChallengePage() {
 
         const streakData = getStreak()
         const newAchievements = checkAchievements(
-          { results: getResults(), gameResults: [], streak: streakData.current, xp: newXp },
+          { results: getResults(), gameResults: getGameResults(), streak: streakData.current, xp: newXp },
           user?.achievements ?? [],
         )
         if (newAchievements.length) {
@@ -110,6 +117,7 @@ export function DailyChallengePage() {
     }, 1000)
   }, [selected, index, questions, answers, user, updateUser, toasts])
 
+  if (loadError) return <Card padding="lg"><p role="alert" className="mb-4">{loadError}</p><Button onClick={() => navigate('/app/games')}>Back to challenges</Button></Card>
   if (status === 'loading') {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -170,7 +178,7 @@ export function DailyChallengePage() {
             <Button fullWidth onClick={() => navigate('/app/games')}>Back to Games</Button>
           </Card>
         </motion.div>
-        {toasts.current && <AchievementToast message={toasts.current} onDone={toasts.pop} />}
+        {toasts.current && <AchievementToast key={toasts.current} message={toasts.current} onDone={toasts.pop} />}
       </div>
     )
   }
@@ -198,7 +206,7 @@ export function DailyChallengePage() {
         </div>
       </div>
 
-      <AnimatePresence mode="wait">
+      <>
         <motion.div
           key={index}
           initial={{ opacity: 0, x: 30 }}
@@ -246,9 +254,9 @@ export function DailyChallengePage() {
             })}
           </div>
         </motion.div>
-      </AnimatePresence>
+      </>
 
-      {toasts.current && <AchievementToast message={toasts.current} onDone={toasts.pop} />}
+      {toasts.current && <AchievementToast key={toasts.current} message={toasts.current} onDone={toasts.pop} />}
     </div>
   )
 }

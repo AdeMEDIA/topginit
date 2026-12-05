@@ -26,9 +26,9 @@ function getInitials(name: string) {
 const COLORS = [
   'from-primary-400 to-primary-600',
   'from-secondary-400 to-secondary-600',
-  'from-emerald-400 to-emerald-600',
-  'from-amber-400 to-amber-600',
-  'from-pink-400 to-pink-600',
+  'from-[#7b9581] to-[#536f5c]',
+  'from-[#bba682] to-[#8b7855]',
+  'from-[#a28eac] to-[#756480]',
 ]
 
 function pickColor(name: string) {

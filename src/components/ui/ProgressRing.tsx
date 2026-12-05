@@ -13,7 +13,7 @@ export function ProgressRing({
   value,
   size = 64,
   strokeWidth = 5,
-  color = '#6366f1',
+  color = '#628951',
   className,
   children,
 }: ProgressRingProps) {

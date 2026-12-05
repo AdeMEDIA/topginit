@@ -1,4 +1,5 @@
 export interface User {
+  role?: 'student' | 'admin'
   id: string
   name: string
   email: string
