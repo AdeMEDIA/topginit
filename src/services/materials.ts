@@ -21,15 +21,28 @@ function fromRow(row: Record<string, unknown>): Material {
 function previewMaterials(): Material[] {
   try { const data = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(data) ? data : [] } catch { return [] }
 }
-export async function listMaterials(manage = false): Promise<Material[]> {
+export async function listMaterials(manage = false, courseId?: string): Promise<Material[]> {
   if (supabase) {
     let query = supabase.from('materials').select('*').order('updated_at', { ascending: false })
     if (!manage) query = query.eq('published', true)
+    if (courseId) query = query.eq('course_id', courseId)
     const { data, error } = await query
     if (error) throw new Error('The library could not be loaded. Please retry.')
-    return [...(data ?? []).map(fromRow), ...(manage ? [] : STUDY_GUIDES)]
+    return [...(data ?? []).map(fromRow), ...(manage || courseId ? [] : STUDY_GUIDES)]
   }
-  return [...(localPreview ? previewMaterials() : []), ...(manage ? [] : STUDY_GUIDES)]
+  const preview = localPreview ? previewMaterials() : []
+  if (courseId) return preview.filter(item => item.courseId === courseId)
+  return [...preview, ...(manage ? [] : STUDY_GUIDES)]
+}
+export interface StudyFigure { id: string; caption: string; src: string }
+
+export async function listTopicFigures(courseId: string, topicId: string, offset: number): Promise<{ items: StudyFigure[]; hasMore: boolean }> {
+  if (!supabase) return { items: [], hasMore: false }
+  const limit = 8
+  const { data, error } = await supabase.from('course_figures').select('id,caption,image_base64').eq('course_id', courseId).eq('topic_id', topicId).order('position').order('id').range(offset, offset + limit)
+  if (error?.code === 'PGRST205') return { items: [], hasMore: false }
+  if (error) throw new Error('The figures could not be loaded.')
+  return { items: (data ?? []).slice(0, limit).map(row => ({ id: String(row.id), caption: String(row.caption), src: `data:image/jpeg;base64,${row.image_base64}` })), hasMore: (data ?? []).length > limit }
 }
 export function validateMaterial(draft: MaterialDraft, file?: File) {
   if (draft.title.trim().length < 3 || draft.title.trim().length > 120) throw new Error('Use a title between 3 and 120 characters.')

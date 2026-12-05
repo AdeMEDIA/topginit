@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import type { AcademicSettings, Semester } from '@/types/academic'
 import type { Material, MaterialDraft } from '@/types/material'
+import { FigureImportPanel } from './FigureImportPanel'
 const LEVELS = ['100', '200', '300', '400', '500'] as const
 const EMPTY_MATERIAL: MaterialDraft = { title: '', description: '', kind: 'document', courseId: null, body: '' }
 
@@ -74,5 +75,6 @@ export function AdminPage() {
       <Button type="submit" loading={saving}><Upload size={16} />Publish material</Button><p className="text-xs muted">Course materials follow the same semester and enrolment rules as practice.</p>
     </form><section className="panel admin-form"><h2 className="text-lg font-semibold">Published materials</h2>{loadingMaterials ? <p role="status" className="text-sm muted">Loading materials...</p> : materials.length ? <div className="admin-material-list">{materials.map(item => <article key={item.id}><div><strong>{item.title}</strong><p>{item.kind} · {item.courseId ? COURSES.find(c => c.id === item.courseId)?.code : 'General'} · {item.published ? 'Published' : 'Unpublished'}</p></div><button className="icon-button" disabled={changedId === item.id} aria-label={(item.published ? 'Unpublish ' : 'Publish ') + item.title} onClick={() => void changeVisibility(item)}>{item.published ? <EyeOff size={18} /> : <Eye size={18} />}</button></article>)}</div> : <p className="text-sm muted">No materials published yet. Use the form to add a document, note, or exam tip.</p>}</section></div>}
     {tab === 'courses' && <section className="panel admin-form"><div><h2 className="text-lg font-semibold">Question banks</h2><p className="text-sm muted mt-2">Review course counts before releasing a semester. New question files must be imported and validated before they appear as available.</p></div><div className="course-audit-list">{COURSES.map(c => <div key={c.id}><strong>{c.code}</strong><span>{c.level}L · {c.semester} semester</span><span className={c.qCount ? 'text-primary-500' : 'muted'}>{c.qCount ? c.qCount + ' questions' : 'Awaiting questions'}</span></div>)}</div></section>}
+    {tab === 'materials' && <FigureImportPanel />}
   </div>
 }

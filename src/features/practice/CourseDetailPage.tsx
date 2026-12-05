@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Link, useParams, useNavigate } from 'react-router-dom'
+import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, BookOpen, Timer, CheckSquare, Square } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { useAuthStore } from '@/stores/authStore'
@@ -11,6 +11,8 @@ import { getCourseById } from '@/data/courses'
 export function CourseDetailPage() {
   const { courseId } = useParams<{ courseId: string }>()
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const initialTopic = params.get('topic')
   const { user } = useAuthStore()
   const { settings } = useAcademicStore()
   const course = getCourseById(courseId ?? '')
@@ -18,7 +20,10 @@ export function CourseDetailPage() {
   const [questionCount, setQuestionCount] = useState(20)
   const [timeLimit, setTimeLimit] = useState(20)
   const [mode, setMode] = useState<'exam' | 'practice'>('practice')
-  useEffect(() => { setSelectedTopics(course?.topics.map(t => t.id) ?? []) }, [course])
+  useEffect(() => {
+    const availableTopics = course?.topics.map(t => t.id) ?? []
+    setSelectedTopics(initialTopic && availableTopics.includes(initialTopic) ? [initialTopic] : availableTopics)
+  }, [course, initialTopic])
   if (course && courseAccess(course, user, settings) !== 'available') return <CourseAccessNotice status={courseAccess(course, user, settings)} />
   if (!course) return <div className="panel empty-library"><BookOpen size={30} /><h2>This course isn’t ready yet</h2><p>Explore a course with an available question bank.</p><Link className="text-link" to="/app/practice">Back to practice</Link></div>
   const maxQ = selectedTopics.reduce((sum, id) => sum + (course.topics.find(t => t.id === id)?.qCount ?? 0), 0)

@@ -87,6 +87,7 @@ export const router = createBrowserRouter([
           { index: true,               element: <Navigate to="/app/dashboard" replace /> },
           { path: 'dashboard',         lazy: async () => ({ Component: (await import('@/features/dashboard/DashboardPage')).DashboardPage }) },
           { path: 'library', lazy: async () => ({ Component: (await import('@/features/library/LibraryPage')).LibraryPage }) },
+          { path: 'library/:courseId', lazy: async () => ({ Component: (await import('@/features/library/CourseLibraryPage')).CourseLibraryPage }) },
           { element: <AdminGuard />, children: [{ path: 'admin', lazy: async () => ({ Component: (await import('@/features/admin/AdminPage')).AdminPage }) }] },
           { path: 'practice',          lazy: async () => ({ Component: (await import('@/features/practice/PracticePage')).PracticePage }) },
           { path: 'practice/:courseId', lazy: async () => ({ Component: (await import('@/features/practice/CourseDetailPage')).CourseDetailPage }) },

@@ -164,8 +164,8 @@ test('ANA 203 keeps timed exams separate from multiple-choice practice and games
   }
   for (const mode of ['exam', 'practice', 'game']) {
     const bank = await questions.loadQuestions('ana203', mode)
-    assert.equal(bank.length, 30)
-    for (const topic of course.topics) assert.equal(bank.filter(q => q.topicId === topic.id).length, 5)
+    assert.equal(bank.length, 92)
+    for (const topic of course.topics) assert.equal(bank.filter(q => q.topicId === topic.id).length, topic.qCount)
     assert.ok(bank.every(q => mode === 'exam' ? q.options.join(',') === 'True,False' : q.options.length === 4))
   }
   auth.saveUser({ ...user, department: 'bio' })
