@@ -17,6 +17,7 @@ export function isEnrolled(course: Course, user: User | null) {
 export function courseAccess(course: Course, user: User | null, settings: AcademicSettings): CourseAccess {
   if (!isEnrolled(course, user)) return 'not-enrolled'
   if (course.semester === '2nd' && activeSemester(settings, user?.level) !== '2nd') return 'semester-locked'
+  if (course.examFormat === 'true-false' && settings.publishedCourseIds && !settings.publishedCourseIds.includes(course.id)) return 'questions-pending'
   if (course.locked || !course.qCount) return 'questions-pending'
   return 'available'
 }

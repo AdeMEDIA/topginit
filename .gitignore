@@ -12,3 +12,4 @@ v2/dist/
 artifacts/qa/
 
 supabase/content.sql
+src/data/questions/ana203.ts

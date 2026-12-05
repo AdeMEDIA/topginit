@@ -66,7 +66,7 @@ export function DailyChallengePage() {
     const unlocked = COURSES.filter(c => courseAccess(c, user, useAcademicStore.getState().settings) === 'available')
     const today = localDate()
 
-    Promise.all(unlocked.map(c => loadQuestions(c.id))).then(pools => {
+    Promise.all(unlocked.map(c => loadQuestions(c.id, 'game'))).then(pools => {
       const combined = pools.flat()
       const daily = getDailyQuestions(combined, today)
       setQuestions(daily)

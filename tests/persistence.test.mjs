@@ -129,7 +129,7 @@ test('each available course has the advertised question count and valid answer m
   const user = auth.startGuestSession()
   auth.saveUser({...user, faculty: 'science', department: 'mls'})
   memory.set('topg_academic_preview', JSON.stringify({semester: '2nd',levelSemesters:{},revision:1}))
-  for (const course of COURSES.filter(c => !c.locked && c.qCount)) {
+  for (const course of COURSES.filter(c => !c.locked && c.qCount && c.level === user.level)) {
     const bank = await questions.loadQuestions(course.id)
     assert.equal(bank.length, course.qCount, course.code + ' question count')
     bank.forEach((q, index) => {
@@ -146,6 +146,31 @@ test('each available course has the advertised question count and valid answer m
 const academic = await server.ssrLoadModule('/src/services/academic.ts')
 const access = await server.ssrLoadModule('/src/services/access.ts')
 const materials = await server.ssrLoadModule('/src/services/materials.ts')
+const { questionsForMode } = await server.ssrLoadModule('/src/lib/questionFormats.ts')
+
+test('ANA 203 keeps timed exams separate from multiple-choice practice and games', async () => {
+  const course = COURSES.find(c => c.id === 'ana203')
+  const user = { ...auth.startGuestSession(), faculty: 'science', department: 'mls', level: '200' }
+  auth.saveUser(user)
+  const settings = await academic.readAcademic()
+  assert.equal(access.courseAccess(course, user, { ...settings, publishedCourseIds: [] }), 'questions-pending')
+  const trueFalse = { format: 'true-false', question: 'A True/False item', options: ['True', 'False'], answer: 'A' }
+  const multipleChoice = { format: 'multiple-choice', question: 'A multiple-choice item', options: ['One', 'Two', 'Three', 'Four'], answer: 'B' }
+  assert.deepEqual(questionsForMode(course, [trueFalse, multipleChoice], 'exam'), [trueFalse])
+  for (const mode of ['practice', 'game']) assert.deepEqual(questionsForMode(course, [trueFalse, multipleChoice], mode), [multipleChoice])
+  if (!course.qCount) {
+    await assert.rejects(questions.loadQuestions('ana203', 'exam'), /not been published/)
+    return
+  }
+  for (const mode of ['exam', 'practice', 'game']) {
+    const bank = await questions.loadQuestions('ana203', mode)
+    assert.equal(bank.length, 30)
+    for (const topic of course.topics) assert.equal(bank.filter(q => q.topicId === topic.id).length, 5)
+    assert.ok(bank.every(q => mode === 'exam' ? q.options.join(',') === 'True,False' : q.options.length === 4))
+  }
+  auth.saveUser({ ...user, department: 'bio' })
+  await assert.rejects(questions.loadQuestions('ana203', 'game'), /not included/)
+})
 
 test('new students start in first semester and changing their profile cannot unlock second semester', async () => {
   const student = await auth.signUp('semester@example.com', 'practice-password', 'Student')

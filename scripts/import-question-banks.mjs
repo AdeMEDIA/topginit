@@ -108,7 +108,7 @@ assert.equal(courseStats.reduce((n,c)=>n+c.published,0), accepted.length)
 const catalogPath = new URL('src/data/courses.ts',root)
 const currentCatalog = await readFile(catalogPath,'utf8')
 const catalogStart = 'const COURSE_CATALOG: Course[] = '
-const catalogEnd = '\n\nexport const COURSES = '
+const catalogEnd = '\n\nconst catalog = '
 const startIndex = currentCatalog.indexOf(catalogStart)
 const endIndex = currentCatalog.indexOf(catalogEnd, startIndex)
 assert.ok(startIndex >= 0 && endIndex > startIndex, 'Course catalog markers are missing.')

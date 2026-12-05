@@ -17,6 +17,8 @@ export interface Course {
   department: string | 'all'
   qCount: number
   topics: Topic[]
+  examFormat?: 'true-false'
+  gameQuestionCount?: number
   locked?: boolean
 }
 

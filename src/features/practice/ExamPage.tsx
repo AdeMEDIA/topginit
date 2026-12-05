@@ -41,11 +41,16 @@ export function ExamPage() {
     const params = new URLSearchParams(query)
     const topicIds = [...new Set(params.get('topics')?.split(',').filter(Boolean) ?? [])]
     if (topicIds.some(id => !course.topics.some(t => t.id === id))) { setError('One or more selected topics are unavailable. Please choose your topics again.'); return }
-    loadQuestions(course.id).then(all => {
+    const mode = params.get('mode') === 'practice' ? 'practice' : 'exam'
+    loadQuestions(course.id, mode).then(all => {
       if (!active) return
-      const pool = topicIds.length ? topicIds.flatMap(id => { const topic = course.topics.find(t => t.id === id)!; return getQuestionSlice(all, topic.startIdx, topic.endIdx) }) : all
+      const pool = topicIds.length ? topicIds.flatMap(id => {
+        if (course.examFormat === 'true-false') return all.filter(q => q.topicId === id)
+        const topic = course.topics.find(t => t.id === id)!
+        return getQuestionSlice(all, topic.startIdx, topic.endIdx)
+      }) : all
       if (!pool.length) { setError('No questions are available for this selection. Please choose another topic.'); return }
-      setSession({ questions: pool, config: { courseId: course.id, courseCode: course.code, courseName: course.name, topicIds, questionCount: bounded(params.get('count'), 20, 1, pool.length), timeLimit: bounded(params.get('time'), 20, 1, 180), mode: params.get('mode') === 'practice' ? 'practice' : 'exam' } })
+      setSession({ questions: pool, config: { courseId: course.id, courseCode: course.code, courseName: course.name, topicIds, questionCount: bounded(params.get('count'), 20, 1, pool.length), timeLimit: bounded(params.get('time'), 20, 1, 180), mode } })
     }).catch(() => { if (active) setError('We couldn’t load this question bank. Check your connection and try again.') })
     return () => { active = false }
   }, [courseId, query, settings, user?.id, user?.level, user?.faculty, user?.department])

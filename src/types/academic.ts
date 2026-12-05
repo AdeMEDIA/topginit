@@ -7,6 +7,7 @@ export interface AcademicSettings {
   levelSemesters: Partial<Record<User['level'], Semester>>
   revision: number
   updatedAt: string | null
+  publishedCourseIds?: string[]
 }
 export const DEFAULT_ACADEMIC: AcademicSettings = {
   id: 'current', sessionName: '', semester: '1st', levelSemesters: {}, revision: 0, updatedAt: null,

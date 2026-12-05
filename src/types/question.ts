@@ -1,4 +1,5 @@
 export interface Question {
+  format?: 'true-false' | 'multiple-choice'
   topicId?: string
   question: string
   options: string[]

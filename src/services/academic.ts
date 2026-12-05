@@ -3,9 +3,12 @@ import { DEFAULT_ACADEMIC, type AcademicSettings } from '@/types/academic'
 const KEY = 'topg_academic_preview'
 export async function readAcademic(): Promise<AcademicSettings> {
   if (supabase) {
-    const { data, error } = await supabase.from('academic_settings').select('*').eq('id', 'current').single()
+    const [{ data, error }, { data: published }] = await Promise.all([
+      supabase.from('academic_settings').select('*').eq('id', 'current').single(),
+      supabase.from('courses').select('id'),
+    ])
     if (error) throw new Error('Semester settings could not be loaded. Please retry.')
-    return { id: 'current', sessionName: data.session_name, semester: data.semester, levelSemesters: data.level_semesters, revision: data.revision, updatedAt: data.updated_at }
+    return { id: 'current', sessionName: data.session_name, semester: data.semester, levelSemesters: data.level_semesters, revision: data.revision, updatedAt: data.updated_at, publishedCourseIds: (published ?? []).map(course => String(course.id)).sort() }
   }
   if (localPreview) {
     try {

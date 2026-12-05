@@ -12,6 +12,7 @@ import { useAcademicStore } from '@/stores/academicStore'
 import { COURSES } from '@/data/courses'
 import { ACHIEVEMENTS, checkAchievements } from '@/data/achievements'
 import { loadQuestions } from '@/services/questions'
+import { gameQuestionCount } from '@/lib/questionFormats'
 import { saveGameResult, getGameResults, PRIZE_LADDER, SAFE_INDICES, formatPrize } from '@/services/games'
 import { getResults } from '@/services/db'
 import { getStreak } from '@/services/streak'
@@ -79,7 +80,7 @@ export function MillionairePage() {
     setState(s => ({ ...s, status: 'loading' }))
     setLoadError(''); awarded.current = false
     let allQ: Question[]
-    try { allQ = await loadQuestions(courseId) } catch { setLoadError('The question bank could not load. Please try again.'); setState(s => ({ ...s, status: 'course-select' })); return }
+    try { allQ = await loadQuestions(courseId, 'game') } catch { setLoadError('The question bank could not load. Please try again.'); setState(s => ({ ...s, status: 'course-select' })); return }
     if (!allQ.length) { setLoadError('No questions are available for this course.'); setState(s => ({ ...s, status: 'course-select' })); return }
     const shuffled = shuffle(allQ)
     const questions = shuffled.slice(0, Math.min(15, shuffled.length))
@@ -360,7 +361,7 @@ function LifelineButton({ icon, label, used, onClick }: { icon: React.ReactNode;
 function CourseSelectScreen({ loading, onSelect, onBack }: { loading: boolean; onSelect: (id: string) => void; onBack: () => void }) {
   const { user } = useAuthStore()
   const { settings } = useAcademicStore()
-  const available = COURSES.filter(c => courseAccess(c, user, settings) === 'available' && c.qCount >= 15)
+  const available = COURSES.filter(c => courseAccess(c, user, settings) === 'available' && gameQuestionCount(c) >= 15)
   return (
     <div className="space-y-5 p-4">
       <div className="flex items-center gap-3">
@@ -387,7 +388,7 @@ function CourseSelectScreen({ loading, onSelect, onBack }: { loading: boolean; o
               </div>
               <div>
                 <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">{c.name}</p>
-                <p className="text-xs text-slate-400">{c.code} · {c.qCount} questions</p>
+                <p className="text-xs text-slate-400">{c.code} · {gameQuestionCount(c)} questions</p>
               </div>
             </button>
           ))}

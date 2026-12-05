@@ -5,6 +5,7 @@ export interface Material {
   description: string
   kind: MaterialKind
   courseId: string | null
+  topicId?: string
   body: string
   filePath: string | null
   fileName: string | null

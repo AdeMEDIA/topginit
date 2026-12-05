@@ -16,7 +16,7 @@ export function canReadMaterial(material: Material, user: User | null, settings:
   return Boolean(course && isEnrolled(course, user) && (course.semester === '1st' || activeSemester(settings, user?.level) === '2nd'))
 }
 function fromRow(row: Record<string, unknown>): Material {
-  return { id: String(row.id), title: String(row.title), description: String(row.description), kind: row.kind as Material['kind'], courseId: row.course_id as string | null, body: String(row.body), filePath: row.file_path as string | null, fileName: row.file_name as string | null, fileSize: row.file_size as number | null, published: Boolean(row.published), updatedAt: String(row.updated_at) }
+  return { id: String(row.id), title: String(row.title), description: String(row.description), kind: row.kind as Material['kind'], courseId: row.course_id as string | null, topicId: typeof row.topic_id === 'string' ? row.topic_id : undefined, body: String(row.body), filePath: row.file_path as string | null, fileName: row.file_name as string | null, fileSize: row.file_size as number | null, published: Boolean(row.published), updatedAt: String(row.updated_at) }
 }
 function previewMaterials(): Material[] {
   try { const data = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(data) ? data : [] } catch { return [] }

@@ -3,13 +3,14 @@ import { Trophy, CalendarDays, Timer, ArrowUpRight, CheckCircle2 } from 'lucide-
 import { isTodayPlayed } from '@/services/games'
 import { COURSES } from '@/data/courses'
 import { courseAccess } from '@/services/access'
+import { gameQuestionCount } from '@/lib/questionFormats'
 import { useAuthStore } from '@/stores/authStore'
 import { useAcademicStore } from '@/stores/academicStore'
 export function GamesPage() {
   const dailyPlayed = isTodayPlayed()
   const { user } = useAuthStore()
   const { settings } = useAcademicStore()
-  const count = COURSES.filter(c => courseAccess(c, user, settings) === 'available').reduce((sum, c) => sum + c.qCount, 0)
+  const count = COURSES.filter(c => courseAccess(c, user, settings) === 'available').reduce((sum, c) => sum + gameQuestionCount(c), 0)
   return <div className="page-enter space-y-7"><div className="page-heading"><div><h1>Challenges</h1><p>Question-based games using your available courses.</p></div></div>
     {!count && <div className="semester-notice"><strong>No challenge questions available yet</strong><p>Challenges open when question banks are published for your active semester.</p></div>}
     <div className="grid gap-5">{[

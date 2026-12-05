@@ -44,7 +44,7 @@ export function TimeAttackPage() {
 
   useEffect(() => {
     const unlocked = COURSES.filter(c => courseAccess(c, user, useAcademicStore.getState().settings) === 'available')
-    Promise.all(unlocked.map(c => loadQuestions(c.id))).then(pools => {
+    Promise.all(unlocked.map(c => loadQuestions(c.id, 'game'))).then(pools => {
       if (!pools.flat().length) { setLoadError('No questions are available.'); return }
       setPool(shuffle(pools.flat()))
       setStatus('ready')
