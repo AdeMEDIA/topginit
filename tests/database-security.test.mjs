@@ -26,6 +26,7 @@ await db.exec(`
 `)
 await db.exec(await readFile(new URL('../supabase/migrations/001_academic_library.sql', import.meta.url), 'utf8'))
 await db.exec(await readFile(new URL('../supabase/migrations/003_course_figures.sql', import.meta.url), 'utf8'))
+await db.exec(await readFile(new URL('../supabase/migrations/004_allow_hyphenated_figure_topics.sql', import.meta.url), 'utf8'))
 await db.exec(`
   insert into auth.users(id, raw_user_meta_data) values
     ('${student}','{"name":"Student"}'), ('${admin}','{"name":"Admin"}'), ('${other}','{"name":"Other"}');
@@ -141,12 +142,12 @@ test('document records require an actual file path and size', async () => {
 test('course figures require enrolment to read and a valid course topic to publish', async () => {
   const id = 'a'.repeat(64)
   const image = '/9j/' + 'A'.repeat(40)
-  await db.exec(`update public.courses set topics = '[{"id":"intro"}]' where id = 'mls101'`)
+  await db.exec(`update public.courses set topics = '[{"id":"intro-topic"}]' where id = 'mls101'`)
   const insert = topic => db.query('insert into public.course_figures values ($1, $2, $3, 0, $4, $5)', [id, 'mls101', topic, 'Tissue diagram', image])
-  await asUser(student, async () => assert.rejects(insert('intro'), /row-level security/))
+  await asUser(student, async () => assert.rejects(insert('intro-topic'), /row-level security/))
   await asUser(admin, async () => assert.rejects(insert('unknown'), /row-level security/))
   await asUser(admin, async () => {
-    await insert('intro')
+    await insert('intro-topic')
     await switchUser(student)
     assert.equal(await scalar('select count(*)::int from public.course_figures'), 1)
     await switchUser(other)

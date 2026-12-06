@@ -8,7 +8,7 @@ import { supabase } from '@/lib/backend'
 const bundle = z.object({ version: z.literal(1), figures: z.array(z.object({
   id: z.string().regex(/^[a-f0-9]{64}$/),
   course_id: z.string().regex(/^[a-z0-9]{3,24}$/),
-  topic_id: z.string().regex(/^[a-z][a-z0-9_]{0,79}$/),
+  topic_id: z.string().regex(/^[a-z][a-z0-9_-]{0,79}$/),
   position: z.number().int().min(0).max(10000),
   caption: z.string().trim().min(3).max(240),
   image_base64: z.string().min(32).max(240000).regex(/^\/9j\/[A-Za-z0-9+/]+={0,2}$/),
@@ -27,7 +27,12 @@ export function FigureImportPanel() {
     try {
       if (file.size > 20 * 1024 * 1024) throw new Error('Choose a figure bundle under 20 MB.')
       const parsed = bundle.safeParse(JSON.parse(await file.text()))
-      if (!parsed.success) throw new Error('Choose a valid TopG figure bundle.')
+      if (!parsed.success) {
+        const [, index, field] = parsed.error.issues[0].path
+        throw new Error(typeof index === 'number' && typeof field === 'string'
+          ? `Figure ${index + 1} has an invalid ${field.replaceAll('_', ' ')}.`
+          : 'Choose a valid TopG figure bundle.')
+      }
       const { figures } = parsed.data
       if (new Set(figures.map(figure => figure.id)).size !== figures.length || figures.some(figure => !getCourseById(figure.course_id)?.topics.some(topic => topic.id === figure.topic_id))) {
         throw new Error('The bundle contains duplicate figures or unknown course topics.')
