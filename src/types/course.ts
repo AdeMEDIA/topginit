@@ -18,6 +18,7 @@ export interface Course {
   qCount: number
   topics: Topic[]
   examFormat?: 'true-false'
+  requiresPublication?: boolean
   gameQuestionCount?: number
   locked?: boolean
 }

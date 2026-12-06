@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { CalendarDays, FileText, BookOpen, Check, Upload, Eye, EyeOff } from 'lucide-react'
+import { CalendarDays, FileText, BookOpen, Check, Upload, Eye, EyeOff, Image } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import { useAcademicStore } from '@/stores/academicStore'
 import { COURSES } from '@/data/courses'
 import { activeSemester } from '@/services/access'
@@ -11,10 +12,17 @@ import type { Material, MaterialDraft } from '@/types/material'
 import { FigureImportPanel } from './FigureImportPanel'
 const LEVELS = ['100', '200', '300', '400', '500'] as const
 const EMPTY_MATERIAL: MaterialDraft = { title: '', description: '', kind: 'document', courseId: null, body: '' }
+const ADMIN_TABS = [
+  { id: 'semester', label: 'Academic session', Icon: CalendarDays },
+  { id: 'materials', label: 'Library materials', Icon: FileText },
+  { id: 'figures', label: 'Course figures', Icon: Image },
+  { id: 'courses', label: 'Question banks', Icon: BookOpen },
+]
 
 export function AdminPage() {
   const { settings, save, refresh } = useAcademicStore()
-  const [tab, setTab] = useState('semester')
+  const [params, setParams] = useSearchParams()
+  const tab = params.get('tab') ?? 'semester'
   const [draft, setDraft] = useState<AcademicSettings>(settings)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
@@ -56,7 +64,7 @@ export function AdminPage() {
     finally { setChangedId('') }
   }
   return <div className="page-enter space-y-6"><div className="page-heading"><div><span className="eyebrow">ADMINISTRATION</span><h1>Academic content</h1><p>Manage semester access and publish study materials.</p></div></div>
-    <div className="material-tabs" role="group" aria-label="Admin sections">{[{ id:'semester', label:'Academic session', Icon:CalendarDays }, { id:'materials', label:'Library materials', Icon:FileText }, { id:'courses', label:'Question banks', Icon:BookOpen }].map(({id,label,Icon}) => <button key={id} aria-pressed={tab === id} className={tab === id ? 'active' : ''} onClick={() => {setTab(id);setError('');setMessage('')}}><Icon size={16} />{label}</button>)}</div>
+    <div className="material-tabs" role="group" aria-label="Admin sections">{ADMIN_TABS.map(({id,label,Icon}) => <button key={id} aria-pressed={tab === id} className={tab === id ? 'active' : ''} onClick={() => {setParams({ tab: id });setError('');setMessage('')}}><Icon size={16} />{label}</button>)}</div>
     {error && <div className="form-alert" role="alert">{error}</div>}
     {message && <div className="save-notice" role="status"><Check size={17} />{message}</div>}
     {tab === 'semester' && <form className="panel admin-form" onSubmit={saveSemester}><div className="section-heading"><div><h2>Semester access</h2><p>First-semester courses remain open for revision when second semester begins.</p></div></div>
@@ -75,6 +83,6 @@ export function AdminPage() {
       <Button type="submit" loading={saving}><Upload size={16} />Publish material</Button><p className="text-xs muted">Course materials follow the same semester and enrolment rules as practice.</p>
     </form><section className="panel admin-form"><h2 className="text-lg font-semibold">Published materials</h2>{loadingMaterials ? <p role="status" className="text-sm muted">Loading materials...</p> : materials.length ? <div className="admin-material-list">{materials.map(item => <article key={item.id}><div><strong>{item.title}</strong><p>{item.kind} · {item.courseId ? COURSES.find(c => c.id === item.courseId)?.code : 'General'} · {item.published ? 'Published' : 'Unpublished'}</p></div><button className="icon-button" disabled={changedId === item.id} aria-label={(item.published ? 'Unpublish ' : 'Publish ') + item.title} onClick={() => void changeVisibility(item)}>{item.published ? <EyeOff size={18} /> : <Eye size={18} />}</button></article>)}</div> : <p className="text-sm muted">No materials published yet. Use the form to add a document, note, or exam tip.</p>}</section></div>}
     {tab === 'courses' && <section className="panel admin-form"><div><h2 className="text-lg font-semibold">Question banks</h2><p className="text-sm muted mt-2">Review course counts before releasing a semester. New question files must be imported and validated before they appear as available.</p></div><div className="course-audit-list">{COURSES.map(c => <div key={c.id}><strong>{c.code}</strong><span>{c.level}L · {c.semester} semester</span><span className={c.qCount ? 'text-primary-500' : 'muted'}>{c.qCount ? c.qCount + ' questions' : 'Awaiting questions'}</span></div>)}</div></section>}
-    {tab === 'materials' && <FigureImportPanel />}
+    {tab === 'figures' && <FigureImportPanel />}
   </div>
 }

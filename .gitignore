@@ -13,3 +13,8 @@ artifacts/qa/
 
 supabase/content.sql
 src/data/questions/ana203.ts
+src/data/questions/ana201.ts
+src/data/questions/ana209.ts
+src/data/questions/pio203.ts
+src/data/questions/mcb201.ts
+src/data/questions/ent211.ts
