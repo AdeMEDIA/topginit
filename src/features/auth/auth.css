@@ -6,7 +6,7 @@
 .account-main { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:48px 24px 64px; }
 .account-card { width:100%; max-width:448px; padding:36px; background:var(--surface); border:1px solid var(--line); border-radius:14px; box-shadow:0 8px 32px #14283906; }
 .account-heading { margin-bottom:28px; }
-.account-heading h1 { margin:0; font-size:28px; line-height:1.25; font-weight:750; letter-spacing:-1px; outline:none; }
+.account-heading h1 { margin:0; font-size:28px; line-height:1.25; font-family:Georgia,'Times New Roman',serif; font-weight:700; letter-spacing:-.6px; outline:none; }
 .account-heading p { margin:10px 0 0; color:var(--muted); font-size:14px; line-height:1.65; overflow-wrap:anywhere; }
 .account-heading strong { color:var(--ink); font-weight:600; }
 .account-form { display:flex; flex-direction:column; gap:18px; }
@@ -27,8 +27,8 @@
 .account-link { color:var(--green); font-weight:600; text-decoration:none; }
 .account-link:hover { text-decoration:underline; text-underline-offset:3px; }
 .account-forgot { align-self:flex-end; font-size:13px; margin-top:-6px; }
-.account-submit { min-height:48px; margin-top:4px; border-radius:7px; font-size:14px; font-weight:600; background:var(--green); color:#fff; box-shadow:none; }
-.account-submit:hover:not(:disabled) { background:#296354; }
+.account-submit { min-height:48px; margin-top:4px; border-radius:7px; font-size:14px; font-weight:600; background:#214e3c; color:#fff; box-shadow:none; }
+.account-submit:hover:not(:disabled) { background:#173e30; }
 .account-switch { margin:26px 0 0; padding-top:24px; border-top:1px solid var(--line); text-align:center; color:var(--muted); font-size:13px; line-height:1.7; }
 .account-switch .account-link { margin-left:4px; white-space:nowrap; }
 .account-preview { max-width:360px; margin:20px 0 0; color:var(--muted); font-size:11px; line-height:1.7; text-align:center; }

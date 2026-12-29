@@ -14,7 +14,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 const variantClasses: Record<Variant, string> = {
   primary:   'bg-primary-500 hover:bg-primary-600 text-white shadow-sm active:scale-[0.98]',
   secondary: 'bg-secondary-500 hover:bg-secondary-600 text-white shadow-sm active:scale-[0.98]',
-  outline:   'border border-primary-500 text-primary-500 hover:bg-primary-50 dark:hover:bg-primary-900/20 active:scale-[0.98]',
+  outline:   'border border-primary-500 text-primary-600 hover:bg-primary-50 dark:border-primary-300 dark:text-primary-200 dark:hover:bg-primary-900/20 active:scale-[0.98]',
   ghost:     'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-[0.98]',
   danger:    'bg-danger-500 hover:bg-danger-600 text-white shadow-sm active:scale-[0.98]',
 }
