@@ -53,4 +53,47 @@ export const MLS200_COURSES: Course[] = [
     ['concepts', 'Entrepreneurship and entrepreneurial traits', 12], ['opportunity', 'Opportunity, risk and entrepreneurial thinking', 12],
     ['innovation', 'Innovation and creative destruction', 12], ['enterprise', 'Enterprise formation and planning', 12],
   ]),
+
+  courseWithTopics('sta201', 'STA 201', 'Biostatistics', 2, [
+    ['foundations', 'Foundations of biostatistics', 10], ['investigation', 'Statistical investigation and MLS applications', 10],
+    ['samples-variables', 'Populations, sampling and variables', 12], ['center', 'Mean, median and mode', 14],
+    ['spread', 'Dispersion and variability', 24],
+  ]),
+  // Starter practice aligned to course titles; lecturer materials pending.
+  courseWithTopics('bch201', 'BCH 201', 'General Biochemistry I', 2, [
+    ['carbs-lipids', 'Carbohydrates and lipids', 5],
+    ['proteins', 'Amino acids and protein structure', 5],
+    ['enzymes', 'Enzymes, ATP and metabolism', 5],
+    ['nucleic-water', 'Nucleic acids and molecular fundamentals', 5],
+  ]),
+  courseWithTopics('bch203', 'BCH 203', 'General Biochemistry Practical I', 2, [
+    ['concentration', 'Solution concentration and dilutions', 5],
+    ['buffers', 'pH and buffer principles', 5],
+    ['measurement', 'Measurement and analytical quality', 5],
+    ['safe-practice', 'Safe practical work and records', 5],
+  ]),
+  courseWithTopics('mls201', 'MLS 201', 'Introduction to Medical Laboratory Science', 2, [
+    ['specialties', 'Medical laboratory science and specialties', 5],
+    ['workflow', 'Stages of the testing process', 5],
+    ['quality', 'Quality systems, controls and errors', 5],
+    ['biosafety-ethics', 'Biosafety and professional conduct', 5],
+  ]),
+  courseWithTopics('pio201', 'PIO 201', 'Introductory Physiology and Blood', 2, [
+    ['homeostasis', 'Introductory physiology and homeostasis', 5],
+    ['transport', 'Membrane transport and body fluids', 5],
+    ['blood-components', 'Blood components and plasma', 5],
+    ['hematopoiesis-hemostasis', 'Blood cell formation and hemostasis', 5],
+  ]),
+  courseWithTopics('gst201', 'GST 201', 'Introduction to Philosophy, Logic and Human Existence', 2, [
+    ['branches', 'Philosophy, knowledge and reality', 5],
+    ['logic', 'Arguments, validity and inference', 5],
+    ['fallacies', 'Informal fallacies and critical reasoning', 5],
+    ['human-ethics', 'Human existence, freedom and ethics', 5],
+  ]),
+  courseWithTopics('gst203', 'GST 203', 'Feasibility Plan and Investment Decision Making', 1, [
+    ['feasibility', 'Feasibility study and market assessment', 5],
+    ['cost-volume', 'Costs, contribution and break-even', 5],
+    ['investment', 'Investment appraisal: payback and NPV', 5],
+    ['risk-decisions', 'Cash flow, sensitivity and feasibility decisions', 5],
+  ]),
 ]

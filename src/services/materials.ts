@@ -37,8 +37,17 @@ export async function listMaterials(manage = false, courseId?: string): Promise<
 export interface StudyFigure { id: string; caption: string; src: string }
 
 export async function listTopicFigures(courseId: string, topicId: string, offset: number): Promise<{ items: StudyFigure[]; hasMore: boolean }> {
-  if (!supabase) return { items: [], hasMore: false }
   const limit = 8
+  // Local preview uses simulated figures only; hosted figures stay behind Supabase RLS.
+  if (!supabase) {
+    if (!localPreview) return { items: [], hasMore: false }
+    try {
+      const data: unknown = JSON.parse(localStorage.getItem('topg_library_figures_preview') || '[]')
+      if (!Array.isArray(data)) return { items: [], hasMore: false }
+      const matching = data.filter(row => row && row.courseId === courseId && row.topicId === topicId && typeof row.id === 'string' && typeof row.caption === 'string' && typeof row.src === 'string' && /^data:image\/(?:png|jpeg|webp);base64,/.test(row.src))
+      return { items: matching.slice(offset, offset + limit).map(({ id, caption, src }) => ({ id, caption, src })), hasMore: matching.length > offset + limit }
+    } catch { return { items: [], hasMore: false } }
+  }
   const { data, error } = await supabase.from('course_figures').select('id,caption,image_base64').eq('course_id', courseId).eq('topic_id', topicId).order('position').order('id').range(offset, offset + limit)
   if (error?.code === 'PGRST205') return { items: [], hasMore: false }
   if (error) throw new Error('The figures could not be loaded.')

@@ -9,7 +9,8 @@ const { default: additionalQuestions } = await import(new URL('additional-questi
 const catalog = await readFile(new URL('../src/data/anatomyCourses.ts', import.meta.url), 'utf8')
 const compiled = ts.transpileModule(catalog, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText
 const { MLS200_COURSES } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
-const courses = MLS200_COURSES.filter(course => course.id !== 'ana203')
+const originalCourseIds = new Set(['ana201', 'ana209', 'pio203', 'mcb201', 'ent211'])
+const courses = MLS200_COURSES.filter(course => originalCourseIds.has(course.id))
 assert.deepEqual(Object.keys(lessons).sort(), courses.map(course => course.id).sort())
 const expandedOnly = process.argv.includes('--expanded-only')
 const selectedCourses = expandedOnly ? courses.filter(course => additionalQuestions[course.id]) : courses
