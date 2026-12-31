@@ -10,8 +10,8 @@ const NAV = [
   { to: 'dashboard', label: 'Overview', Icon: LayoutDashboard },
   { to: 'practice', label: 'Practice', Icon: BookOpen },
   { to: 'library', label: 'Library', Icon: Library },
-  { to: 'analytics', label: 'Performance', Icon: ChartNoAxesCombined },
-  { to: 'games', label: 'Challenges', Icon: Gamepad2 },
+  { to: 'analytics', label: 'Stats', Icon: ChartNoAxesCombined },
+  { to: 'games', label: 'Games', Icon: Gamepad2 },
   { to: 'leaderboard', label: 'Personal bests', Icon: Trophy },
 ]
 export function Sidebar() {

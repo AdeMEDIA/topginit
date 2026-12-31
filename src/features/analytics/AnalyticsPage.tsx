@@ -16,6 +16,8 @@ import { getResults } from '@/services/db'
 import { getStreak } from '@/services/streak'
 import { COURSES } from '@/data/courses'
 import { getGrade } from '@/lib/utils'
+import { usePublishedRevision } from '@/hooks/usePublishedRevision'
+import { exactTopicNote, revisionUrl, weakTopicAccuracy } from '@/services/revisionLinks'
 
 const stagger = {
   container: { animate: { transition: { staggerChildren: 0.07 } } },
@@ -64,28 +66,10 @@ export function AnalyticsPage() {
   }, [results])
 
   // Weak topics — per-course topics with lowest avg
-  const weakTopics = useMemo(() => {
-    const topicMap: Record<string, { name: string; courseCode: string; scores: number[] }> = {}
-    results.forEach(r => {
-      const course = COURSES.find(c => c.id === r.courseId)
-      r.topicIds.forEach(tid => {
-        const topic = course?.topics.find(t => t.id === tid)
-        if (!topic) return
-        const key = `${r.courseId}:${tid}`
-        if (!topicMap[key]) topicMap[key] = { name: topic.name, courseCode: r.courseCode, scores: [] }
-        const tagged = r.questions?.map((q, i) => ({ q, i })).filter(({ q }) => q.topicId === tid) ?? []
-        if (tagged.length) topicMap[key].scores.push(tagged.filter(({ q, i }) => r.answers[i] === q.answer).length / tagged.length * 100)
-        else if (r.topicIds.length === 1) topicMap[key].scores.push(r.score)
-      })
-    })
-    return Object.values(topicMap)
-      .map(t => ({ ...t, avg: Math.round(t.scores.reduce((s, v) => s + v, 0) / t.scores.length) }))
-      .filter(t => t.avg < 60 && t.scores.length >= 1)
-      .sort((a, b) => a.avg - b.avg)
-      .slice(0, 5)
-  }, [results])
+  const weakTopics = useMemo(() => weakTopicAccuracy(results).slice(0,5), [results])
+  const { notes, cards } = usePublishedRevision(undefined, weakTopics.length > 0)
 
-  // Activity calendar — last 35 days
+  // Activity calendar - last 35 days
   const calendarDays = useMemo(() => {
     const days: { date: string; count: number }[] = []
     for (let i = 34; i >= 0; i--) {
@@ -105,7 +89,7 @@ export function AnalyticsPage() {
   if (totalExams === 0) {
     return (
       <div className="space-y-4">
-        <div className="page-heading"><div><h1>Performance</h1><p>Scores, topic accuracy, and practice history.</p></div></div>
+        <div className="page-heading"><div><h1>Stats</h1><p>Scores, topic accuracy, and practice history.</p></div></div>
         <Card className="flex flex-col items-center justify-center py-20 text-center" padding="lg">
           <TrendingUp size={48} className="text-slate-300 dark:text-slate-600 mb-3" />
           <p className="font-semibold text-slate-600 dark:text-slate-400">No data yet</p>
@@ -117,7 +101,7 @@ export function AnalyticsPage() {
 
   return (
     <motion.div variants={stagger.container} initial="initial" animate="animate" className="space-y-5">
-      <div className="page-heading"><div><h1>Performance</h1><p>Scores, topic accuracy, and practice history.</p></div></div>
+      <div className="page-heading"><div><h1>Stats</h1><p>Scores, topic accuracy, and practice history.</p></div></div>
 
       {/* KPI row */}
       <motion.div variants={stagger.item} className="grid grid-cols-2 gap-3">
@@ -143,7 +127,7 @@ export function AnalyticsPage() {
           <Flame size={20} className="text-orange-500 shrink-0" />
           <div>
             <p className="text-xs text-slate-400">Streak</p>
-            <p className="text-base font-bold text-slate-800 dark:text-slate-200">{streak.current} days</p>
+            <p className="text-base font-bold text-slate-800 dark:text-slate-200">{streak.current} {streak.current === 1 ? 'day' : 'days'}</p>
           </div>
         </Card>
         <Card padding="sm" className="flex items-center gap-3">
@@ -260,15 +244,18 @@ export function AnalyticsPage() {
               <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">Needs Work</p>
             </div>
             <div className="space-y-2">
-              {weakTopics.map((t, i) => (
-                <div key={i} className="flex items-center gap-3">
+              {weakTopics.map(t => {
+                const note = exactTopicNote(notes,t.courseId,t.topicId)
+                const revision = cards.some(card=>card.courseId===t.courseId && card.topicId===t.topicId)
+                return <div key={t.courseId+':'+t.topicId} className="flex items-start gap-3">
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm text-slate-700 dark:text-slate-300 truncate">{t.name}</p>
-                    <p className="text-xs text-slate-400">{t.courseCode}</p>
+                    <p className="text-sm text-slate-700 dark:text-slate-300">{t.name}</p>
+                    <p className="text-xs text-slate-400">{t.courseCode} · {t.correct}/{t.total} correct</p>
+                    {(note || revision) && <div className="flex flex-wrap gap-3 mt-1">{note && <Link className="text-link text-xs" to={note}>Review notes</Link>}{revision && <Link className="text-link text-xs" to={revisionUrl(t.courseId,t.topicId)}>Flashcards</Link>}</div>}
                   </div>
                   <Badge variant={t.avg >= 50 ? 'warning' : 'danger'}>{t.avg}%</Badge>
                 </div>
-              ))}
+              })}
             </div>
           </Card>
         </motion.div>

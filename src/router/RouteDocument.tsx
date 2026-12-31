@@ -4,7 +4,7 @@ import { getCourseById } from '@/data/courses'
 import { LIBRARY_CATEGORIES } from '@/features/library/libraryCatalogue'
 
 const HOME_TITLE = 'TopG | CBT Practice & Study Materials for FUOYE Students'
-const APP_TITLES: Record<string,string> = { dashboard:'Overview',library:'Library',practice:'Practice',exam:'Exam',analytics:'Performance',games:'Challenges',leaderboard:'Personal bests',profile:'Profile & settings',settings:'Profile & settings',admin:'Administration',result:'Results' }
+const APP_TITLES: Record<string,string> = { dashboard:'Overview',library:'Library',practice:'Practice',exam:'Exam',analytics:'Stats',games:'Games',leaderboard:'Personal bests',profile:'Profile & settings',settings:'Profile & settings',admin:'Administration',result:'Results' }
 const AUTH_TITLES: Record<string,string> = { signin:'Log in',signup:'Create account','reset-password':'Reset password','forgot-password':'Forgot password' }
 export function routeTitle(pathname: string) {
   const [, root, section, item, detail] = pathname.split('/')
@@ -17,7 +17,7 @@ export function routeTitle(pathname: string) {
   else if (item && ['library','practice','exam'].includes(section)) {
     const course = getCourseById(item)
     if (course) title = (section === 'library' && detail ? (course.topics.find(topic => topic.id === detail)?.name ?? 'Topic') + ' · ' : '') + `${course.code} · ${course.name} · ${APP_TITLES[section]}`
-  } else if (section === 'games' && item) title = ({ daily:'Daily challenge',timeattack:'Time Attack',millionaire:'Millionaire' } as Record<string,string>)[item] ?? title
+  } else if (section === 'games' && item) title = ({ daily:'Daily challenge',timeattack:'Time Attack',millionaire:'Millionaire',revision:'Quick revision' } as Record<string,string>)[item] ?? title
   return title + ' | TopG'
 }
 export function RouteDocument() {

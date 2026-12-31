@@ -83,6 +83,7 @@ export const router = createBrowserRouter([{ element: <RouteDocument />, Hydrate
           { path: 'practice',          lazy: async () => ({ Component: (await import('@/features/practice/PracticePage')).PracticePage }) },
           { path: 'practice/:courseId', lazy: async () => ({ Component: (await import('@/features/practice/CourseDetailPage')).CourseDetailPage }) },
           { path: 'games',             lazy: async () => ({ Component: (await import('@/features/games/GamesPage')).GamesPage }) },
+          { path: 'games/revision',    lazy: async () => ({ Component: (await import('@/features/games/QuickRevisionPage')).QuickRevisionPage }) },
           { element: <ChallengeGuard />, children: [
           { path: 'games/millionaire', lazy: async () => ({ Component: (await import('@/features/games/MillionairePage')).MillionairePage }) },
           { path: 'games/daily',       lazy: async () => ({ Component: (await import('@/features/games/DailyChallengePage')).DailyChallengePage }) },

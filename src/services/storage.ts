@@ -7,6 +7,7 @@ export function localDate(date = new Date()): string {
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
 }
 
+export const READING_PROGRESS_NAMESPACE = 'topg-library-reading-v1'
 export const LOCAL_PROGRESS_CHANGED = 'topg-local-progress-changed'
 export const PROGRESS_CACHE_UPDATED = 'topg-progress-cache-updated'
 export function notifyProgressChanged() {

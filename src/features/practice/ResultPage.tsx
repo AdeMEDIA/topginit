@@ -10,6 +10,8 @@ import { AchievementToast, useAchievementToasts } from '@/components/ui/Achievem
 import { formatTime, getGrade } from '@/lib/utils'
 import { getResults } from '@/services/db'
 import { useProgressSyncStore } from '@/stores/progressSyncStore'
+import { usePublishedRevision } from '@/hooks/usePublishedRevision'
+import { exactTopicNote, questionTopicId, revisionUrl } from '@/services/revisionLinks'
 import type { ExamResult } from '@/types/exam'
 import type { Question } from '@/types/question'
 
@@ -27,6 +29,7 @@ export function ResultPage() {
   const result = getResults().find(r => r.id === resultId) ?? null
   const questions = result?.questions ?? (result && routeState?.result.id === result.id ? routeState.questions : [])
   const newAchievements = result && routeState?.result.id === result.id ? routeState.newAchievements ?? [] : []
+  const { notes, cards } = usePublishedRevision(result?.courseId, !!result && questions.some((question,i)=>result.answers[i]!==question.answer))
 
   useEffect(() => {
     if (!initialized.current && newAchievements.length) { initialized.current = true; toasts.push(newAchievements) }
@@ -86,9 +89,13 @@ export function ResultPage() {
         <div>
           <h2 className="text-sm font-semibold text-slate-500 dark:text-slate-400 mb-3">Question Review</h2>
           <div className="space-y-3">
-            {questions.map((q, i) => (
-              <QuestionReview key={i} question={q} index={i} userAnswer={result.answers[i]} />
-            ))}
+            {questions.map((q, i) => {
+              const missed = result.answers[i] !== q.answer
+              const topic = missed ? questionTopicId(result,q) : undefined
+              const note = topic ? exactTopicNote(notes,result.courseId,topic) : undefined
+              const flashcards = topic && cards.some(card=>card.courseId===result.courseId && card.topicId===topic) ? revisionUrl(result.courseId,topic) : undefined
+              return <QuestionReview key={i} question={q} index={i} userAnswer={result.answers[i]} noteUrl={note} revisionHref={flashcards} />
+            })}
           </div>
         </div>
       )}
@@ -98,7 +105,7 @@ export function ResultPage() {
   )
 }
 
-function QuestionReview({ question, index, userAnswer }: { question: Question; index: number; userAnswer?: string }) {
+function QuestionReview({ question, index, userAnswer, noteUrl, revisionHref }: { question: Question; index: number; userAnswer?: string; noteUrl?: string; revisionHref?: string }) {
   const [open, setOpen] = useState(false)
   const isCorrect = userAnswer === question.answer
   const isSkipped = !userAnswer
@@ -155,6 +162,7 @@ function QuestionReview({ question, index, userAnswer }: { question: Question; i
                 <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{question.explanation}</p>
               </div>
             )}
+            {(noteUrl || revisionHref) && <div className="flex flex-wrap gap-4 pt-2">{noteUrl && <Link className="text-link" to={noteUrl}>Review topic notes</Link>}{revisionHref && <Link className="text-link" to={revisionHref}>Quick revision flashcards</Link>}</div>}
           </motion.div>
         )}
       </Card>

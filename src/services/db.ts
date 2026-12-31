@@ -1,4 +1,4 @@
-import { userStorageKey, notifyProgressChanged } from './storage'
+import { userStorageKey, notifyProgressChanged, READING_PROGRESS_NAMESPACE } from './storage'
 import type { ExamResult } from '@/types/exam'
 import { STORAGE_KEYS } from '@/lib/constants'
 
@@ -32,7 +32,7 @@ interface ProgressEntry {
 type CourseProgress = Record<string, ProgressEntry>
 type AllProgress = Record<string, CourseProgress>
 
-export function getProgress(): AllProgress {
+function getStoredProgress(): AllProgress {
   try {
     return JSON.parse(localStorage.getItem(userStorageKey(STORAGE_KEYS.PROGRESS)) || '{}')
   } catch {
@@ -40,8 +40,17 @@ export function getProgress(): AllProgress {
   }
 }
 
+export function getProgress(): AllProgress {
+  const all = getStoredProgress()
+  // Reading state is persisted in the compatible snapshot namespace but
+  // never exposed through exam-accuracy/topic mastery calculations.
+  delete all[READING_PROGRESS_NAMESPACE]
+  return all
+}
+
 export function updateProgress(courseId: string, topicId: string, correct: number, total: number): void {
-  const all = getProgress()
+  if (courseId === READING_PROGRESS_NAMESPACE) return
+  const all = getStoredProgress()
   if (!all[courseId]) all[courseId] = {}
   const prev = all[courseId][topicId] || { completed: 0, correct: 0, total: 0, lastAttempt: '' }
   all[courseId][topicId] = {

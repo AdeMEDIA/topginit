@@ -35,3 +35,11 @@ test('All seven new MLS banks remain gated until published, with exact per-topic
     assert.equal(courseAccess(c,{...user,department:'bio'},{...settings,publishedCourseIds:[id]}),'not-enrolled')
   }
 })
+
+test('MLS 200L availability remains thirteen even when the backend advertises unrelated course IDs', () => {
+  const user = { level: '200', faculty: 'science', department: 'mls', onboardingComplete: true }
+  const settings = { semester: '1st', levelSemesters: {}, publishedCourseIds: [...expected, 'mls203', 'ent201', 'fst201', 'chm201'] }
+  const available = MLS200_COURSES.filter(course => courseAccess(course, user, settings) === 'available')
+  assert.deepEqual(available.map(course => course.id).sort(), expected)
+  assert.equal(available.reduce((sum, course) => sum + course.unit, 0), 24)
+})

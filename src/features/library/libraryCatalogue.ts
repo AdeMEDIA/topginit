@@ -34,14 +34,14 @@ export function groupLibraryCourses(courses: readonly Course[]) {
 export function courseLibraryUrl(courseId: string) { return `/app/library/${encodeURIComponent(courseId)}` }
 export function categoryLibraryUrl(categoryId: string) { return `/app/library/category/${encodeURIComponent(categoryId)}` }
 export function topicLibraryUrl(courseId: string, topicId: string) { return `${courseLibraryUrl(courseId)}/${encodeURIComponent(topicId)}` }
-export function materialReaderUrl(material: Material, course?: Course) {
+export function materialReaderUrl(material: Material, course?: Course, query?: string) {
   if (!course || !material.topicId || !course.topics.some(topic => topic.id === material.topicId) || material.kind === 'document') return undefined
-  return `${topicLibraryUrl(course.id, material.topicId)}#material-${encodeURIComponent(material.id)}`
+  return `${topicLibraryUrl(course.id, material.topicId)}${query?.trim() ? `?q=${encodeURIComponent(query.trim())}` : ""}#material-${encodeURIComponent(material.id)}`
 }
 export function matchesLibraryMaterial(material: Material, search: string, courses: readonly Course[]) {
   const course = courses.find(course => course.id === material.courseId)
   const topic = course?.topics.find(topic => topic.id === material.topicId)
-  const text = [material.title, material.description, course?.code, course?.name, topic?.name].join(' ').toLowerCase()
+  const text = [material.title, material.description, material.kind === "document" ? "" : material.body, course?.code, course?.name, topic?.name].join(' ').toLowerCase()
   return text.includes(search.trim().toLowerCase()) || text.replace(/\s/g, '').includes(search.trim().toLowerCase().replace(/\s/g, ''))
 }
 export function filterLibraryMaterials(materials: readonly Material[], filters: { kind: string; course: string; topic: string; query: string; saved: readonly string[] }, courses: readonly Course[]) {
@@ -51,4 +51,29 @@ export function filterLibraryMaterials(materials: readonly Material[], filters: 
       (kind === 'all' || (kind === 'saved' ? saved.includes(material.id) : material.kind === kind)) &&
       (course === 'all' || (course === 'general' ? !material.courseId : material.courseId === course)) &&
       (topic === 'all' || material.topicId === topic) && matchesLibraryMaterial(material, query, courses))
+}
+
+/** Match literal search text safely, without treating user input as regular expression syntax. */
+export function textMatches(text: string, query: string): { text: string; match: boolean }[] {
+  const term = query.trim()
+  if (!term) return [{ text, match: false }]
+  const needle = term.toLowerCase(), lower = text.toLowerCase()
+  const parts: { text: string; match: boolean }[] = []
+  let start = 0, index = lower.indexOf(needle)
+  while (index !== -1) {
+    if (index > start) parts.push({ text: text.slice(start, index), match: false })
+    parts.push({ text: text.slice(index, index + term.length), match: true })
+    start = index + term.length
+    index = lower.indexOf(needle, start)
+  }
+  if (start < text.length || !parts.length) parts.push({ text: text.slice(start), match: false })
+  return parts
+}
+export function matchingExcerpt(material: Material, query: string, limit = 180) {
+  const text = (material.kind === 'document' ? material.description : material.body || material.description || '').replace(/\s+/g, ' ').trim()
+  const needle = query.trim().toLowerCase()
+  const index = needle ? text.toLowerCase().indexOf(needle) : -1
+  if (index < 0) return undefined
+  const start = Math.max(0, index - 55), end = Math.min(text.length, Math.max(index + needle.length + 85, start + limit))
+  return (start > 0 ? '…' : '') + text.slice(start, end) + (end < text.length ? '…' : '')
 }

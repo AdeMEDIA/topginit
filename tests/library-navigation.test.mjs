@@ -7,7 +7,7 @@ const toModule = source => 'data:text/javascript;base64,' + Buffer.from(ts.trans
 const read = path => readFile(new URL(path, import.meta.url), 'utf8')
 const accessModule = toModule(await read('../src/services/access.ts'))
 const library = await import(toModule((await read('../src/features/library/libraryCatalogue.ts')).replace('@/services/access', accessModule)))
-const { parseStudyNote } = await import(toModule(await read('../src/features/library/studyNote.ts')))
+const { parseStudyNote, buildTopicReading, materialLayer, resolveReadingLayer, catchupPlan, figureCaption } = await import(toModule(await read('../src/features/library/studyNote.ts')))
 const { MLS200_COURSES } = await import(toModule(await read('../src/data/anatomyCourses.ts')))
 const student = { level:'200', faculty:'science', department:'mls', onboardingComplete:true }
 const settings = { semester:'1st', levelSemesters:{}, publishedCourseIds:[] }
@@ -53,4 +53,46 @@ test('study parser retains text and formats provided memory codes, references an
   assert.equal(data[5].text,'Lecture reference: Provided notes.')
   assert.equal(data[6].text,'<script>not markup</script>')
   assert.equal(parseStudyNote('A plain paragraph.').length,1)
+})
+
+test('one reader defaults to published quick revision, removes exact repeats and preserves unique sources and scope once', () => {
+  const mats = [
+    {...note('core','ana201','upper-bones','Shoulder - Study notes'),body:'Core ideas:\nThis is the core idea.\n\n## Learning objectives\n- Learn the terms.\n\n## Clinical relevance\nClinical detail.\n\nLecture references: Provided note.\n\nScope: Limited lecture source.'},
+    {...note('copy','ana201','upper-bones','Shoulder - Core ideas'),body:'## Core ideas\nThis is the core idea.\n\nLecture references: Provided note.'},
+    {...note('quick','ana201','upper-bones','Shoulder - Quick revision'),body:'Quick revision:\nRecall the key term.\n\nStudy references: Provided note.\n\nScope: Limited lecture source.'},
+  ]
+  const reading=buildTopicReading(mats)
+  assert.deepEqual(reading.layers.map(layer=>layer.id),['quick','core'])
+  assert.equal(resolveReadingLayer(reading), 'quick')
+  assert.equal(resolveReadingLayer(reading,'deep'), 'quick')
+  assert.equal(resolveReadingLayer(reading,'quick','#material-core'),'core')
+  assert.equal(reading.layers[1].parts[1].blocks.length,0)
+  assert.equal(reading.layers[1].parts[0].blocks.filter(block=>block.kind==='heading').length,2)
+  assert.deepEqual(reading.sources,['Lecture references: Provided note.','Scope: Limited lecture source.'])
+  assert.equal(reading.materialLayers.copy,'core')
+  assert.ok(reading.minutes>0)
+  assert.equal(materialLayer('Summary statistics - Study notes'),'core')
+  assert.equal(materialLayer('Topic - Deeper reading'),'deep')
+  assert.equal(resolveReadingLayer(buildTopicReading([mats[0]])), 'core')
+})
+test('full text search stays scoped, finds body phrases, preserves deep links and highlights literal terms',()=>{
+  const course=MLS200_COURSES.find(course=>course.id==='ana201')
+  const material={...note('one','ana201','upper-bones','Title'),body:'The clavicle meets the sternum; remember A+B.'}
+  const filters={kind:'all',course:'all',topic:'all',query:'sternum',saved:[]}
+  assert.deepEqual(library.filterLibraryMaterials([material],filters,MLS200_COURSES).map(m=>m.id),['one'])
+  assert.equal(library.materialReaderUrl(material,course,'sternum'),'/app/library/ana201/upper-bones?q=sternum#material-one')
+  assert.match(library.matchingExcerpt(material,'sternum'),/sternum/)
+  assert.deepEqual(library.textMatches('A+B, a+b','A+B'),[{text:'A+B',match:true},{text:', ',match:false},{text:'a+b',match:true}])
+  assert.equal(library.matchesLibraryMaterial({...material,kind:'document'},'sternum',MLS200_COURSES),false)
+})
+test('catch-up groups only supplied eligible topics in order and estimates reading time; captions retain source descriptors',()=>{
+  const topics=[{id:'a',minutes:2},{id:'b',minutes:3},{id:'d',minutes:1},{id:'f',minutes:4}]
+  const one=catchupPlan(topics,1),three=catchupPlan(topics,3)
+  assert.deepEqual(one,[{day:1,topics,minutes:10}])
+  assert.deepEqual(three.flatMap(day=>day.topics),topics)
+  assert.equal(three.length,3)
+  assert.equal(three.reduce((sum,day)=>sum+day.minutes,0),10)
+  assert.deepEqual(catchupPlan([],3),[])
+  assert.equal(figureCaption('FUOYE Histology, page 12 — image 3'),'FUOYE Histology · page 12, figure 3')
+  assert.equal(figureCaption('Named diagram: the actual caption'),'Named diagram: the actual caption')
 })

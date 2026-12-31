@@ -9,7 +9,7 @@ import { canReadMaterial, downloadMaterial, getSavedMaterials, listMaterials, sa
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import type { Material } from '@/types/material'
-import { materialReaderUrl, type LibraryCategory } from './libraryCatalogue'
+import { matchingExcerpt, materialReaderUrl, textMatches, type LibraryCategory } from './libraryCatalogue'
 
 const CATEGORY_ICONS = { anatomy: Bone, biochemistry: FlaskConical, physiology: HeartPulse, microbiology: Microscope, 'medical-laboratory-science': TestTube2, biostatistics: ChartNoAxesCombined, 'general-studies': GraduationCap, biology: Leaf, chemistry: FlaskConical, physics: Atom, mathematics: Calculator, computing: Binary, 'other-subjects': LibraryBig }
 export function CategoryIcon({ category }: { category: LibraryCategory }) {
@@ -61,8 +61,11 @@ export function SaveMaterialButton({ material, saved, onToggle }: { material: Ma
   const isSaved = saved.includes(material.id)
   return <button type="button" className={'icon-button ' + (isSaved ? 'is-saved' : '')} aria-label={(isSaved ? 'Unsave ' : 'Save ') + material.title} aria-pressed={isSaved} onClick={() => onToggle(material.id)}><Bookmark size={19} fill={isSaved ? 'currentColor' : 'none'} /></button>
 }
+export function HighlightedText({ text, query = '' }: { text: string; query?: string }) {
+  return <>{textMatches(text, query).map((part, index) => part.match ? <mark className="library-search-match" key={index}>{part.text}</mark> : part.text)}</>
+}
 const LABELS = { document: 'PDF document', note: 'Study note', tip: 'Exam tip' }
-export function MaterialCards({ materials, saved, onToggle }: { materials: Material[]; saved: readonly string[]; onToggle: (id: string) => void }) {
+export function MaterialCards({ materials, saved, onToggle, query = "" }: { materials: Material[]; saved: readonly string[]; onToggle: (id: string) => void; query?: string }) {
   const [selected, setSelected] = useState<string | null>(null)
   const [downloading, setDownloading] = useState('')
   const [error, setError] = useState('')
@@ -76,13 +79,14 @@ export function MaterialCards({ materials, saved, onToggle }: { materials: Mater
     const Icon = material.kind === 'document' ? FileText : material.kind === 'tip' ? GraduationCap : BookOpen
     const course = material.courseId ? getCourseById(material.courseId) : undefined
     const topic = course?.topics.find(item => item.id === material.topicId)
-    const readerUrl = materialReaderUrl(material, course)
+    const readerUrl = materialReaderUrl(material, course, query)
+    const excerpt = matchingExcerpt(material, query)
     return <article className="panel material-card" key={material.id}>
       <div className="material-card-top"><span className={'material-icon ' + material.kind}><Icon size={22} strokeWidth={1.7} /></span><SaveMaterialButton material={material} saved={saved} onToggle={onToggle} /></div>
       <span className="material-type">{LABELS[material.kind]} · {course?.code ?? 'General'}{topic ? ' · ' + topic.name : ''}</span>
-      <h2>{readerUrl ? <Link to={readerUrl}>{material.title}</Link> : <button onClick={() => setSelected(material.id)}>{material.title}</button>}</h2>
-      <p>{material.description}</p><div className="material-card-foot"><span>{material.kind === 'document' ? `${((material.fileSize ?? 0) / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.ceil(material.body.split(/\s+/).length / 200))} min read`}</span>
+      <h2>{readerUrl ? <Link to={readerUrl}><HighlightedText text={material.title} query={query} /></Link> : <button onClick={() => setSelected(material.id)}><HighlightedText text={material.title} query={query} /></button>}</h2>
+      <p><HighlightedText text={material.description} query={query} /></p>{excerpt && <p className="library-search-excerpt"><HighlightedText text={excerpt} query={query} /></p>}<div className="material-card-foot"><span>{material.kind === 'document' ? `${((material.fileSize ?? 0) / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.ceil(material.body.split(/\s+/).length / 200))} min read`}</span>
         {readerUrl ? <Link className="text-link" to={readerUrl}>Read <ArrowUpRight size={16} /></Link> : <button className="text-link" disabled={downloading === material.id} onClick={() => material.kind === 'document' ? void download(material) : setSelected(material.id)}>{downloading === material.id ? 'Downloading…' : material.kind === 'document' ? 'Download' : 'Read'}{material.kind === 'document' ? <Download size={15} /> : <ArrowUpRight size={16} />}</button>}
       </div></article>
-  })}</div><Modal open={!!open} onClose={() => setSelected(null)} title={open?.title ?? 'Material'}>{open && <div className="material-reader"><p className="text-xs muted mb-5">{LABELS[open.kind]} · {open.courseId ? getCourseById(open.courseId)?.code : 'General guide'}</p>{open.body.split(/\n\s*\n/).filter(Boolean).map((paragraph, index) => <p key={index}>{paragraph}</p>)}{open.kind === 'document' && <><p>{open.description}</p><Button loading={downloading === open.id} onClick={() => void download(open)}><Download size={16} /> Download PDF</Button></>}</div>}</Modal></>
+  })}</div><Modal open={!!open} onClose={() => setSelected(null)} title={open?.title ?? 'Material'}>{open && <div className="material-reader"><p className="text-xs muted mb-5">{LABELS[open.kind]} · {open.courseId ? getCourseById(open.courseId)?.code : 'General guide'}</p>{open.body.split(/\n\s*\n/).filter(Boolean).map((paragraph, index) => <p key={index}><HighlightedText text={paragraph} query={query} /></p>)}{open.kind === 'document' && <><p>{open.description}</p><Button loading={downloading === open.id} onClick={() => void download(open)}><Download size={16} /> Download PDF</Button></>}</div>}</Modal></>
 }
