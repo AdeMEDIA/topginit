@@ -11,7 +11,7 @@ export function AuthLayout({ title, description, children }: { title: string; de
   }, [title])
 
   return <div className="account-page">
-    <header className="account-header"><Brand /></header>
+    <header className="account-header"><Brand to="/" /></header>
     <main className="account-main">
       <section className="account-card" aria-labelledby="account-title">
         <div className="account-heading">

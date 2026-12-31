@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /app/
+Disallow: /auth/
+Disallow: /onboarding
+Sitemap: https://www.topginit.com.ng/sitemap.xml

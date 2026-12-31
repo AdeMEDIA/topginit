@@ -7,26 +7,15 @@ import { COURSES } from '@/data/courses'
 import { canAccessAdministration, courseAccess } from '@/services/access'
 import { Link } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
-
-function RouteLoader() {
-  return (
-    <div className="min-h-screen flex items-center justify-center gap-3 text-sm muted" role="status">
-      <span className="w-5 h-5 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
-      Loading...
-    </div>
-  )
-}
+import { RouteLoader } from '@/components/ui/ContentSkeleton'
+import { RouteDocument } from './RouteDocument'
 
 function AuthGuard() {
   const { user, isLoaded } = useAuthStore()
   const academic = useAcademicStore()
   const location = useLocation()
   const next = location.pathname + location.search + location.hash
-  if (!isLoaded) return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
-      <div className="w-8 h-8 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
-    </div>
-  )
+  if (!isLoaded) return <RouteLoader />
   if (!user) return <Navigate to={accountPath('/auth/signin', next)} replace />
   if (!user.onboardingComplete) return <Navigate to={accountPath('/onboarding', next)} replace />
   if (academic.error) return <div className="min-h-screen grid place-items-center p-6"><div className="panel empty-library"><h1>Unable to load semester settings</h1><p role="alert">{academic.error}</p><button className="text-link" onClick={() => void academic.refresh()}>Retry</button></div></div>
@@ -38,7 +27,7 @@ function OnboardingGuard() {
   const { user, isLoaded } = useAuthStore()
   const { search } = useLocation()
   const next = nextAccountPath(search)
-  if (!isLoaded) return <div className="min-h-screen grid place-items-center" role="status">Loading your profile...</div>
+  if (!isLoaded) return <RouteLoader />
   if (!user) return <Navigate to={accountPath('/auth/signin', next)} replace />
   if (user.onboardingComplete) return <Navigate to={next} replace />
   return <Outlet />
@@ -57,8 +46,8 @@ function ChallengeGuard() {
   return <Outlet key={[settings.revision, user?.level, user?.faculty, user?.department].join(':')} />
 }
 
-export const router = createBrowserRouter([
-  { path: '/', element: <Navigate to="/app/dashboard" replace /> },
+export const router = createBrowserRouter([{ element: <RouteDocument />, HydrateFallback: RouteLoader, children: [
+  { path: '/', lazy: async () => ({ Component: (await import('@/features/landing/LandingPage')).LandingPage }) },
   {
     path: '/auth',
     HydrateFallback: RouteLoader,
@@ -110,5 +99,5 @@ export const router = createBrowserRouter([
       { path: 'exam/:courseId', lazy: async () => ({ Component: (await import('@/features/practice/ExamPage')).ExamPage }) },
     ],
   },
-  { path: '*', element: <Navigate to="/auth/signin" replace /> },
-])
+  { path: '*', element: <Navigate to="/" replace /> },
+] }])

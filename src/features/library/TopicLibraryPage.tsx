@@ -1,3 +1,4 @@
+import { ContentSkeleton } from '@/components/ui/ContentSkeleton'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, BookOpen, CheckCircle, FileText, Image, Lightbulb, Maximize2 } from 'lucide-react'
 import { Link, useLocation, useParams } from 'react-router-dom'
@@ -59,7 +60,7 @@ export function TopicLibraryPage() {
     <Link to={courseLibraryUrl(course.id)} className="text-link reading-back"><ArrowLeft size={16} /> Back to topics</Link>
     <header className="reading-hero"><div><span className="eyebrow">{course.code} · Topic {position + 1} of {course.topics.length}</span><h1>{topic.name}</h1><p>{course.name}</p></div><BookOpen size={43} strokeWidth={1.25} aria-hidden="true" /></header>
     <div className="reading-progress" aria-label={`Topic ${position + 1} of ${course.topics.length}`}><span style={{ width: `${(position + 1) / course.topics.length * 100}%` }} /></div>
-    {loading && <p className="muted" role="status">Loading topic notes…</p>}
+    {loading && <ContentSkeleton kind="reader" label="Loading topic notes" />}
     {error && <div className="form-alert" role="alert">{error} <button className="text-link" onClick={refresh}>Reload</button></div>}
     {saveError && <p className="form-alert" role="alert">{saveError}</p>}
     {!!notes.length && <div className="reading-notes" aria-label="Study notes and revision materials">{notes.map(note => <NoteArticle key={note.id} note={note} saved={saved} onToggle={toggleSaved} />)}</div>}
@@ -93,7 +94,7 @@ function TopicFigures({ courseId, topicId }: { courseId: string; topicId: string
     finally { setLoading(false) }
   }
   return <section className="panel reading-figures" aria-labelledby="topic-figures-heading"><div className="section-heading"><div><h2 id="topic-figures-heading">Diagrams and lecture figures</h2><p>Open an available image to view it at full size.</p></div><Image size={24} className="muted" aria-hidden="true" /></div>
-    {loading && !figures.length && <p role="status" className="muted">Loading diagrams…</p>}
+    {loading && !figures.length && <ContentSkeleton kind="diagram" label="Loading diagrams" />}
     {error && <div className="form-alert" role="alert">{error} <button className="text-link" type="button" disabled={loading} onClick={() => figures.length ? void loadMore() : setRetry(value => value + 1)}>Retry</button></div>}
     {!!figures.length && <div className="figure-grid">{figures.map(figure => <figure key={figure.id}><button aria-label={`Enlarge ${figure.caption}`} onClick={() => setSelected(figure)}><img loading="lazy" src={figure.src} alt={figure.caption} /><span><Maximize2 size={16} /></span></button><figcaption>{figure.caption}</figcaption></figure>)}</div>}
     {!loading && !error && !figures.length && <p className="muted reading-figure-empty">No diagrams have been published for this topic.</p>}

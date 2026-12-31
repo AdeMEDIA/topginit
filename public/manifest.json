@@ -2,10 +2,10 @@
   "name": "TopG — CBT Practice & Study Materials",
   "short_name": "TopG",
   "description": "CBT practice and course study materials",
-  "start_url": "/",
+  "start_url": "/app/dashboard",
   "display": "standalone",
-  "background_color": "#f7f8fa",
-  "theme_color": "#182b3a",
+  "background_color": "#f4f6f0",
+  "theme_color": "#143e30",
   "icons": [
     {
       "src": "/favicon.svg",

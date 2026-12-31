@@ -1,3 +1,4 @@
+import { ContentSkeleton } from '@/components/ui/ContentSkeleton'
 import { Link, useSearchParams } from 'react-router-dom'
 import { BookOpen, ChevronRight, Search, X, LibraryBig } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
@@ -54,7 +55,7 @@ export function LibraryPage() {
         </div>
       </div>
       {saveError && <p className="form-alert" role="alert">{saveError}</p>}
-      {loading ? <div className="panel empty-library" role="status">Loading materials…</div> : filtered.length ? <MaterialCards materials={filtered} saved={saved} onToggle={toggleSaved} /> : <div className="panel empty-library"><BookOpen size={30} /><h2>{kind === 'saved' ? 'No saved materials' : defaultView ? 'No general materials available' : 'No matching materials'}</h2><p>{kind === 'saved' ? 'Bookmark a note or guide to find it here.' : defaultView ? 'Open a subject above to browse your course resources.' : 'Try a different search or filter.'}</p>{!defaultView && <button className="text-link" onClick={() => setFilters({ q: '', course: 'all', topic: 'all', type: 'all' })}>Clear filters</button>}</div>}
+      {loading ? <ContentSkeleton label="Loading materials" /> : filtered.length ? <MaterialCards materials={filtered} saved={saved} onToggle={toggleSaved} /> : <div className="panel empty-library"><BookOpen size={30} /><h2>{kind === 'saved' ? 'No saved materials' : defaultView ? 'No general materials available' : 'No matching materials'}</h2><p>{kind === 'saved' ? 'Bookmark a note or guide to find it here.' : defaultView ? 'Open a subject above to browse your course resources.' : 'Try a different search or filter.'}</p>{!defaultView && <button className="text-link" onClick={() => setFilters({ q: '', course: 'all', topic: 'all', type: 'all' })}>Clear filters</button>}</div>}
     </section>
   </div>
 }

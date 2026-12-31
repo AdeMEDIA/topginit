@@ -1,3 +1,4 @@
+import { ContentSkeleton } from '@/components/ui/ContentSkeleton'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom'
 import { Flag, ChevronLeft, ChevronRight, Clock, CheckCircle2, XCircle, ShieldCheck, ArrowLeft, BookOpen } from 'lucide-react'
@@ -71,7 +72,7 @@ export function ExamPage() {
   const requestedCourse = getCourseById(courseId ?? '')
   const blocked = requestedCourse && courseAccess(requestedCourse, user, settings) !== 'available'
   if (error || blocked) return <div className="min-h-screen flex items-center justify-center p-6"><div className="panel empty-library max-w-md"><BookOpen size={30} /><h1>Practice unavailable</h1><p role="alert">{error || (requestedCourse && ACCESS_MESSAGES[courseAccess(requestedCourse, user, settings)])}</p><Link to="/app/practice" className="text-link"><ArrowLeft size={16} /> Back to practice</Link></div></div>
-  if (!session) return <div className="min-h-screen flex items-center justify-center gap-3 text-sm muted" role="status"><span className="w-5 h-5 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />Preparing your questions...</div>
+  if (!session) return <div className="route-loader"><ContentSkeleton kind="reader" label="Preparing your questions" /></div>
   return <ExamRunner key={courseId + query} {...session} onFinish={onFinish} />
 }
 
