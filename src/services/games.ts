@@ -1,4 +1,4 @@
-import { userStorageKey, localDate } from './storage'
+import { userStorageKey, localDate, notifyProgressChanged } from './storage'
 import { recordActivity } from './streak'
 import { STORAGE_KEYS } from '@/lib/constants'
 import { generateId } from '@/lib/utils'
@@ -9,11 +9,12 @@ function today(): string {
 }
 
 export function saveGameResult(result: Omit<GameResult, 'id' | 'createdAt'>): GameResult {
-  const full: GameResult = { ...result, id: generateId(), createdAt: new Date().toISOString() }
+  const full: GameResult = { ...result, id: generateId(), createdAt: new Date().toISOString(), activityDate: today() }
   try {
     recordActivity()
     const existing = getGameResults()
     localStorage.setItem(userStorageKey(STORAGE_KEYS.GAME_RESULTS), JSON.stringify([...existing, full]))
+    notifyProgressChanged()
   } catch {
     // ignore
   }
@@ -34,6 +35,7 @@ export function getDailyPlayedDate(): string | null {
 
 export function setDailyPlayedDate(): void {
   localStorage.setItem(userStorageKey(STORAGE_KEYS.DAILY_PLAYED), today())
+  notifyProgressChanged()
 }
 
 export function isTodayPlayed(): boolean {

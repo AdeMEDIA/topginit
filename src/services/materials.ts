@@ -3,6 +3,7 @@ import { STUDY_GUIDES } from '@/data/materials'
 import { COURSES } from '@/data/courses'
 import { isEnrolled, activeSemester } from './access'
 import { userStorageKey } from './storage'
+import { persistSavedMaterialIds } from './bookmarks'
 import type { Material, MaterialDraft } from '@/types/material'
 import type { User } from '@/types/user'
 import type { AcademicSettings } from '@/types/academic'
@@ -125,4 +126,4 @@ export async function downloadMaterial(material: Material) {
 export function getSavedMaterials(): string[] {
   try { const data = JSON.parse(localStorage.getItem(userStorageKey('topg_saved_materials')) || '[]'); return Array.isArray(data) ? data : [] } catch { return [] }
 }
-export function saveMaterialIds(ids: string[]) { localStorage.setItem(userStorageKey('topg_saved_materials'), JSON.stringify(ids)) }
+export function saveMaterialIds(ids: string[]) { persistSavedMaterialIds(ids) }

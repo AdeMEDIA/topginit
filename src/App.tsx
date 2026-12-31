@@ -6,9 +6,11 @@ import { router } from '@/router'
 import { STORAGE_KEYS } from '@/lib/constants'
 import { useAcademicStore } from '@/stores/academicStore'
 import { useAuthStore } from '@/stores/authStore'
+import { useProgressSync } from '@/hooks/useProgressSync'
 
 export default function App() {
   const init = useAuthStore(s => s.init)
+  useProgressSync()
 
   useEffect(() => {
     void init()
@@ -18,7 +20,7 @@ export default function App() {
       if (event.key === 'topg_academic_preview' || event.key === null) void useAcademicStore.getState().refresh()
     }
     window.addEventListener('storage', syncProfile)
-    const refresh = () => { if (document.visibilityState === 'visible') void useAcademicStore.getState().refresh() }
+    const refresh = () => { if (document.visibilityState === 'visible' && navigator.onLine !== false) void useAcademicStore.getState().refresh() }
     const interval = setInterval(refresh, 30000)
     const authSubscription = supabase?.auth.onAuthStateChange(event => {
       if (event === 'PASSWORD_RECOVERY') void router.navigate('/auth/reset-password')

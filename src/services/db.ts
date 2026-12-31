@@ -1,4 +1,4 @@
-import { userStorageKey } from './storage'
+import { userStorageKey, notifyProgressChanged } from './storage'
 import type { ExamResult } from '@/types/exam'
 import { STORAGE_KEYS } from '@/lib/constants'
 
@@ -7,6 +7,7 @@ export function saveResult(result: ExamResult): void {
   if (results.some(r => r.id === result.id)) return
   results.push(result)
   localStorage.setItem(userStorageKey(STORAGE_KEYS.RESULTS), JSON.stringify(results))
+  notifyProgressChanged()
 }
 
 export function getResults(): ExamResult[] {
@@ -50,4 +51,5 @@ export function updateProgress(courseId: string, topicId: string, correct: numbe
     lastAttempt: new Date().toISOString(),
   }
   localStorage.setItem(userStorageKey(STORAGE_KEYS.PROGRESS), JSON.stringify(all))
+  notifyProgressChanged()
 }

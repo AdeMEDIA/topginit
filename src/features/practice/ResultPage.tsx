@@ -9,6 +9,7 @@ import { ProgressRing } from '@/components/ui/ProgressRing'
 import { AchievementToast, useAchievementToasts } from '@/components/ui/AchievementToast'
 import { formatTime, getGrade } from '@/lib/utils'
 import { getResults } from '@/services/db'
+import { useProgressSyncStore } from '@/stores/progressSyncStore'
 import type { ExamResult } from '@/types/exam'
 import type { Question } from '@/types/question'
 
@@ -22,16 +23,17 @@ export function ResultPage() {
   const initialized = useRef(false)
   const { resultId } = useParams()
 
-  const result = routeState && routeState.result.id === resultId ? routeState.result : getResults().find(r => r.id === resultId) ?? null
-  const questions = result?.questions ?? routeState?.questions ?? []
-  const newAchievements = routeState?.newAchievements ?? []
+  const sync = useProgressSyncStore()
+  const result = getResults().find(r => r.id === resultId) ?? null
+  const questions = result?.questions ?? (result && routeState?.result.id === result.id ? routeState.questions : [])
+  const newAchievements = result && routeState?.result.id === result.id ? routeState.newAchievements ?? [] : []
 
   useEffect(() => {
     if (!initialized.current && newAchievements.length) { initialized.current = true; toasts.push(newAchievements) }
   }, [newAchievements, toasts])
 
   if (!result) {
-    return <div className="panel empty-library"><h1>Session not found</h1><p>This session may belong to another profile or browser.</p><Link to="/app/practice" className="text-link">Back to practice</Link></div>
+    return <div className="panel empty-library"><h1>{sync.status === 'syncing' || sync.status === 'pending' ? 'Checking your study history' : 'Session not found'}</h1><p>{sync.status === 'syncing' || sync.status === 'pending' ? 'Wait for account progress to sync, or check the original browser.' : 'This session may belong to another account or have not synced from your other device yet.'}</p><Link to="/app/practice" className="text-link">Back to practice</Link></div>
   }
 
   const grade = getGrade(result.score)

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowUpRight, Bookmark, BookOpen, Download, FileText, GraduationCap, ChevronRight, Bone, FlaskConical, HeartPulse, Microscope, ChartNoAxesCombined, Atom, Binary, Leaf, Calculator, LibraryBig, TestTube2 } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
+import { useProgressSyncStore } from '@/stores/progressSyncStore'
 import { useAcademicStore } from '@/stores/academicStore'
 import { getCourseById } from '@/data/courses'
 import { canReadMaterial, downloadMaterial, getSavedMaterials, listMaterials, saveMaterialIds } from '@/services/materials'
@@ -44,10 +45,14 @@ export function useLibraryMaterials(courseId?: string, enabled = true) {
   return { materials: enabled ? data.filter(material => canReadMaterial(material, user, settings) && (!courseId || material.courseId === courseId)) : [], loading, error, refresh }
 }
 export function useLibrarySaved() {
+  const accountId = useAuthStore(state => state.user?.id)
+  const progressRevision = useProgressSyncStore(state => state.revision)
   const [saved, setSaved] = useState(getSavedMaterials)
+  useEffect(() => setSaved(getSavedMaterials()), [accountId, progressRevision])
   const [saveError, setSaveError] = useState('')
   function toggleSaved(id: string) {
-    const next = saved.includes(id) ? saved.filter(value => value !== id) : [...saved, id]
+    const current = getSavedMaterials()
+    const next = current.includes(id) ? current.filter(value => value !== id) : [...current, id]
     try { saveMaterialIds(next); setSaved(next); setSaveError('') } catch { setSaveError('Unable to save this item. Check your browser storage.') }
   }
   return { saved, toggleSaved, saveError }

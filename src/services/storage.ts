@@ -6,3 +6,12 @@ export function userStorageKey(key: string): string {
 export function localDate(date = new Date()): string {
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
 }
+
+export const LOCAL_PROGRESS_CHANGED = 'topg-local-progress-changed'
+export const PROGRESS_CACHE_UPDATED = 'topg-progress-cache-updated'
+export function notifyProgressChanged() {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(LOCAL_PROGRESS_CHANGED))
+}
+export function notifyProgressCacheUpdated() {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(PROGRESS_CACHE_UPDATED))
+}

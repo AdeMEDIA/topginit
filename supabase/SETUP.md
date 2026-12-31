@@ -112,4 +112,19 @@ Local automated tests and simulated API responses do not prove hosted email deli
 
 Set the same public connection values in Vercel before building. Add production auth redirects and configure the custom domain. Start with a private beta.
 
-Progress/history synchronization, payments, verified enrolment, shared rankings, and full PWA installation/offline behaviour are separate milestones. Enrolment is currently self-declared and editable; do not use it as proof of paid eligibility.
+Account progress synchronization is available after migration 005 and deployment of the sync-aware frontend. Payments, verified enrolment, shared rankings, and full PWA installation/offline behaviour remain separate milestones. Enrolment is currently self-declared and editable; do not use it as proof of paid eligibility.
+
+
+## 9. Enable and verify account progress sync
+
+1. Open the project's SQL editor and run [005_student_progress_sync.sql](migrations/005_student_progress_sync.sql). It creates a private per-account snapshot table and a compare-and-swap RPC. It can be reapplied safely; existing content and account tables are unchanged.
+2. Deploy the sync-aware frontend. No additional frontend secret or service-role key is needed.
+3. On a device holding existing TopG study progress, sign in with that account, visit Profile, and wait until **Synced** appears with a successful sync time. Existing study sessions, game results, XP/coins, badges, streaks and bookmarks are merged rather than replaced.
+4. Sign in to the same account in a separate browser/device, verify history and profile statistics, then save and remove a library item to verify that the changes reach both devices. The app syncs on sign-in, local updates, reconnection, focus and periodic visible polling. The **Sync now** button can trigger an immediate check.
+5. Use a separate account to verify it cannot view the first account's progress. Never use another user's credentials or inspect their study records to test this.
+
+Local storage remains the working cache and offline queue for an already-loaded app. If sync cannot complete, the Profile status stays pending, unavailable or needs attention. Export a private JSON backup before clearing browser data; reimporting the same-account backup merges rather than replaces history. A browser that has no connection at sign-in still needs internet to authenticate and load current course permissions.
+
+The migration limits each private snapshot to 8 MiB; very large histories may exceed browser storage earlier. The sync implementation retains data rather than silently truncating it and reports failure if the cache cannot be saved. For very large histories, migrate to paginated event storage and IndexedDB rather than raising limits indefinitely. Historical aggregate-only topic counters without attempt IDs use the most complete record instead of adding overlapping totals. New same-day duplicate challenge results retain review history but award the best daily result once. These are personal learning records, not server-verified scores for competitions or academic credit.
+
+The automated PGlite tests verify RLS, compare-and-swap and cross-account access denial without touching hosted data. Mock two-browser tests do not establish production sync; verify the owner's actual signed-in account after rollout.

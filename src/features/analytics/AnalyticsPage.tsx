@@ -11,6 +11,7 @@ import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { ProgressRing } from '@/components/ui/ProgressRing'
 import { useAuthStore } from '@/stores/authStore'
+import { useProgressSyncStore } from '@/stores/progressSyncStore'
 import { getResults } from '@/services/db'
 import { getStreak } from '@/services/streak'
 import { COURSES } from '@/data/courses'
@@ -28,8 +29,9 @@ function shortDate(iso: string) {
 
 export function AnalyticsPage() {
   const { user } = useAuthStore()
-  const results = useMemo(() => getResults(), [])
-  const streak = useMemo(() => getStreak(), [])
+  const revision = useProgressSyncStore(state => state.revision)
+  const results = useMemo(() => getResults(), [revision, user?.id])
+  const streak = useMemo(() => getStreak(), [revision, user?.id])
 
   const totalExams  = results.length
   const avgScore    = totalExams > 0 ? Math.round(results.reduce((s, r) => s + r.score, 0) / totalExams) : 0

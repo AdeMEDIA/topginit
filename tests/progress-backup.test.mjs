@@ -76,8 +76,8 @@ test('same-account two-device backup merges disjoint and overlapping attempts, r
   assert.deepEqual([patch.sessionsAdded,patch.gamesAdded,patch.savedAdded],[1,1,1])
   assert.equal(patch.patch.xp,145)
   assert.equal(patch.patch.coins,13)
-  assert.deepEqual(read('topg_results:user-a').map(r=>r.id),['shared','other'])
-  assert.deepEqual(read('topg_saved_materials:user-a'),['on-this-phone','on-laptop'])
+  assert.deepEqual(read('topg_results:user-a').map(r=>r.id).sort(),['other','shared'])
+  assert.deepEqual(read('topg_saved_materials:user-a').sort(),['on-laptop','on-this-phone'])
   assert.equal(read('topg_user').role,'student')
   const second=await importProgressBackup(file(laptop),user)
   assert.deepEqual([second.sessionsAdded,second.gamesAdded,second.savedAdded],[0,0,0])
@@ -146,7 +146,7 @@ test('storage errors roll back attempted writes; damaged local records are not o
   const incoming=exportProgressBackup(user)
   const next={...incoming,sessions:[sample('new')],rewards:{...incoming.rewards,xp:60,coins:5}}
   const before=new Map(memory)
-  failKey='topg_game_results:user-a'
+  failKey='topg_bookmark_changes:user-a'
   await assert.rejects(importProgressBackup(file(next),user),/enough storage/)
   assert.deepEqual(memory,before)
   failKey=null
@@ -159,7 +159,7 @@ test('storage errors roll back attempted writes; damaged local records are not o
 test('unexplained legacy XP and coins are preserved rather than doubled on repeated merge',()=>{
   store({...user,xp:100,coins:7},[sample('shared')])
   const a=exportProgressBackup({...user,xp:100,coins:7})
-  const b=parseProgressBackup({...a,rewards:{...a.rewards,xp:120,coins:11}})
+  const b=parseProgressBackup({...a,rewards:{...a.rewards,xp:120,coins:11,legacyXp:undefined,legacyCoins:undefined}})
   const merged=mergeProgressBackups(a,b)
   assert.equal(merged.rewards.xp,120)
   assert.equal(merged.rewards.coins,11)

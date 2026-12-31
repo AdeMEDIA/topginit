@@ -4,7 +4,8 @@ import { checkAchievements } from '@/data/achievements'
 import type { ExamResult } from '@/types/exam'
 import type { GameResult } from '@/types/game'
 import type { User } from '@/types/user'
-import { localDate } from './storage'
+import { localDate, notifyProgressChanged, notifyProgressCacheUpdated } from './storage'
+import { changeBookmarkSelection, idsFromBookmarkChanges, materialChangesKey, readBookmarkChanges, type BookmarkChange } from './bookmarks'
 
 const identifier = z.string().min(1).max(200).refine(value => !['__proto__', 'prototype', 'constructor'].includes(value))
 const count = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
@@ -31,7 +32,7 @@ const result = z.object({
 }).refine(value => value.correct <= value.total && (!value.questions || value.questions.length === value.total))
 const gameResult = z.object({
   id: identifier, gameId: z.enum(['millionaire', 'daily', 'timeattack']),
-  score: count, details: z.string(), createdAt: timestamp,
+  score: count, details: z.string(), createdAt: timestamp, activityDate: date.optional(),
 })
 const streakSchema = z.object({
   current: count, longest: count, lastActive: optionalDate, history: z.array(date),
@@ -41,6 +42,7 @@ const progressEntry = z.object({ completed: count, correct: count, total: count,
 const progressSchema = z.record(identifier, z.record(identifier, progressEntry))
 const totals = z.object({
   xp: count, coins: count, achievements: z.array(identifier), lastActive: optionalTimestamp,
+  legacyXp: count.optional(), legacyCoins: count.optional(),
 })
 const backupSchema = z.object({
   format: z.literal('topg-progress'), version: z.literal(1), accountId: identifier,
@@ -75,7 +77,7 @@ export function exportProgressBackup(user: User): ProgressBackup {
   const active = read(STORAGE_KEYS.USER, user)
   const key = (name: string) => keyFor(name, user.id)
   // Export only progress, no credentials, profile details, or role/permissions.
-  return backupSchema.parse({
+  const backup = backupSchema.parse({
     format: 'topg-progress', version: 1, accountId: user.id, exportedAt: new Date().toISOString(),
     sessions: read(key(STORAGE_KEYS.RESULTS), []),
     games: read(key(STORAGE_KEYS.GAME_RESULTS), []),
@@ -88,6 +90,9 @@ export function exportProgressBackup(user: User): ProgressBackup {
       lastActive: active.lastActive ?? '',
     },
   })
+  const storedBaseline = read<{ legacyXp: number; legacyCoins: number } | null>(key('topg_reward_baseline'), null)
+  const baseline = storedBaseline ? z.object({ legacyXp: count, legacyCoins: count }).parse(storedBaseline) : legacyRemainder(backup)
+  return { ...backup, rewards: { ...backup.rewards, ...baseline } }
 }
 function readDaily(key: string) {
   return localStorage.getItem(key)
@@ -108,17 +113,17 @@ export function parseProgressBackup(value: unknown): ProgressBackup {
   throw new Error('Invalid TopG progress backup. Choose a JSON file exported from TopG.')
 }
 function latestDailyDate(games: GameResult[]) {
-  return games.filter(game => game.gameId === 'daily').map(game => localDate(new Date(game.createdAt))).sort().at(-1) ?? null
+  return games.filter(game => game.gameId === 'daily').map(game => (game.activityDate ?? localDate(new Date(game.createdAt)))).sort().at(-1) ?? null
 }
 
-function canonical(value: unknown): string {
+export function canonical(value: unknown): string {
   if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']'
   if (value && typeof value === 'object') return '{' + Object.entries(value)
     .filter(([,v]) => v !== undefined).sort(([a],[b]) => a.localeCompare(b))
     .map(([k,v]) => JSON.stringify(k) + ':' + canonical(v)).join(',') + '}'
   return JSON.stringify(value)
 }
-function mergeAttempts<T extends { id: string; questions?: unknown }>(local: T[], incoming: T[]): T[] {
+function mergeAttempts<T extends { id: string; createdAt: string; questions?: unknown }>(local: T[], incoming: T[]): T[] {
   const merged = new Map<string, T>()
   for (const candidate of [...local, ...incoming]) {
     const existing = merged.get(candidate.id)
@@ -131,16 +136,17 @@ function mergeAttempts<T extends { id: string; questions?: unknown }>(local: T[]
     }
     if (!oldQuestions && newQuestions) merged.set(candidate.id, candidate)
   }
-  return [...merged.values()]
+  return [...merged.values()].sort((a,b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
 }
-function attemptRewards(sessions: ExamResult[], games: GameResult[]) {
+function attemptRewards(sessions: ExamResult[], games: GameResult[], dedupeDaily = true) {
   const sums = sessions.reduce((out, exam) => ({ xp: out.xp + exam.correct * 10 + 50, coins: out.coins + 5 }), { xp: 0, coins: 0 })
   const daily = new Map<string, number>()
   // Historical daily challenge eligibility is per calendar day, not per random result ID.
   for (const game of games) {
     if (game.gameId === 'daily') {
-      const day = localDate(new Date(game.createdAt))
-      daily.set(day, Math.max(daily.get(day) ?? 0, game.score))
+      const day = (game.activityDate ?? localDate(new Date(game.createdAt)))
+      if (dedupeDaily) daily.set(day, Math.max(daily.get(day) ?? 0, game.score))
+      else { sums.xp += 100 + game.score * 10; sums.coins += 20 }
     } else if (game.gameId === 'millionaire') {
       sums.xp += Math.floor(game.score / 1000); sums.coins += Math.floor(game.score / 10000)
     } else if (game.gameId === 'timeattack') {
@@ -149,6 +155,16 @@ function attemptRewards(sessions: ExamResult[], games: GameResult[]) {
   }
   for (const score of daily.values()) { sums.xp += 100 + score * 10; sums.coins += 20 }
   return sums
+}
+function legacyRemainder(backup: ProgressBackup) {
+  // Older browsers stored only a lifetime cached total. Preserve any amount
+  // beyond the gross known attempts, but never treat duplicate daily awards
+  // as unexplained legacy XP. Once migrated, persist this baseline explicitly.
+  const gross = attemptRewards(backup.sessions, backup.games, false)
+  return {
+    legacyXp: backup.rewards.legacyXp ?? Math.max(0, backup.rewards.xp - gross.xp),
+    legacyCoins: backup.rewards.legacyCoins ?? Math.max(0, backup.rewards.coins - gross.coins),
+  }
 }
 function mergeStreak(a: BackupData['streak'], b: BackupData['streak'], today = localDate()): BackupData['streak'] {
   const history = [...new Set([...a.history, ...b.history, a.lastActive, b.lastActive].filter(Boolean))].sort()
@@ -178,7 +194,7 @@ function mergeTopicProgress(a: BackupData['topicProgress'], b: BackupData['topic
       const old = combined[courseId][topicId]
       if (!old || entry.completed > old.completed ||
         (entry.completed === old.completed && (entry.total > old.total ||
-          (entry.total === old.total && entry.lastAttempt > old.lastAttempt)))) combined[courseId][topicId] = entry
+          (entry.total === old.total && (entry.lastAttempt > old.lastAttempt || (entry.lastAttempt === old.lastAttempt && entry.correct > old.correct)))))) combined[courseId][topicId] = entry
     }
   }
   return combined
@@ -188,12 +204,14 @@ export function mergeProgressBackups(local: ProgressBackup, incoming: ProgressBa
   const sessions = mergeAttempts(local.sessions, incoming.sessions)
   const games = mergeAttempts(local.games, incoming.games)
   const mergedRewards = attemptRewards(sessions, games)
-  const leftRewards = attemptRewards(mergeAttempts([], local.sessions), mergeAttempts([], local.games))
-  const rightRewards = attemptRewards(mergeAttempts([], incoming.sessions), mergeAttempts([], incoming.games))
-  // Preserve legacy rewards not explainable by retained history without adding
-  // copied totals together. Every unique recorded attempt contributes only once.
-  const xp = mergedRewards.xp + Math.max(0, local.rewards.xp - leftRewards.xp, incoming.rewards.xp - rightRewards.xp)
-  const coins = mergedRewards.coins + Math.max(0, local.rewards.coins - leftRewards.coins, incoming.rewards.coins - rightRewards.coins)
+  const leftLegacy = legacyRemainder(local)
+  const rightLegacy = legacyRemainder(incoming)
+  // Never add overlapping cached lifetime totals, and award each unique
+  // recorded attempt only once. Retain the largest known legacy baseline.
+  const legacyXp = Math.max(leftLegacy.legacyXp, rightLegacy.legacyXp)
+  const legacyCoins = Math.max(leftLegacy.legacyCoins, rightLegacy.legacyCoins)
+  const xp = mergedRewards.xp + legacyXp
+  const coins = mergedRewards.coins + legacyCoins
   const streak = mergeStreak(local.streak, incoming.streak)
   const achievements = [...new Set([...local.rewards.achievements, ...incoming.rewards.achievements])]
   achievements.push(...checkAchievements({ results: sessions, gameResults: games, streak: streak.longest, xp }, achievements))
@@ -201,9 +219,9 @@ export function mergeProgressBackups(local: ProgressBackup, incoming: ProgressBa
     ...sessions.map(item => item.createdAt), ...games.map(item => item.createdAt)].sort().at(-1) ?? ''
   const dailyPlayed = [local.dailyPlayed, incoming.dailyPlayed, latestDailyDate(games)].filter(Boolean).sort().at(-1) ?? null
   return backupSchema.parse({ ...local, exportedAt: new Date().toISOString(), sessions, games, streak,
-    savedMaterialIds: [...new Set([...local.savedMaterialIds, ...incoming.savedMaterialIds])],
+    savedMaterialIds: [...new Set([...local.savedMaterialIds, ...incoming.savedMaterialIds])].sort(),
     dailyPlayed, topicProgress: mergeTopicProgress(local.topicProgress, incoming.topicProgress),
-    rewards: { xp, coins, lastActive, achievements },
+    rewards: { xp, coins, legacyXp, legacyCoins, lastActive, achievements: achievements.sort() },
   })
 }
 export async function importProgressBackup(file: File, user: User): Promise<{
@@ -222,6 +240,24 @@ export async function importProgressBackup(file: File, user: User): Promise<{
   try { local = exportProgressBackup(active) }
   catch { throw new Error('Existing progress could not be read. No data was changed.') }
   const combined = mergeProgressBackups(local, incoming)
+  const patch = applyProgressBackup(combined, active)
+  notifyProgressChanged()
+  return {
+    patch, sessionsAdded: combined.sessions.length - new Set(local.sessions.map(item => item.id)).size,
+    gamesAdded: combined.games.length - new Set(local.games.map(item => item.id)).size,
+    savedAdded: combined.savedMaterialIds.length - new Set(local.savedMaterialIds).size,
+  }
+}
+
+// Apply a validated merged snapshot atomically to the current account's cache.
+// No account permissions, academic details or credentials are accepted from it.
+export function applyProgressBackup(combined: ProgressBackup, user: User, syncedBookmarks?: BookmarkChange[]): Partial<User> {
+  assertActiveAccount(user.id)
+  if (combined.accountId !== user.id) throw new Error('Progress belongs to another account.')
+  const active = read<User>(STORAGE_KEYS.USER, user)
+  const oldIds = read<string[]>(keyFor('topg_saved_materials', user.id), [])
+  const bookmarkChanges = syncedBookmarks ?? changeBookmarkSelection(
+    readBookmarkChanges(user.id, oldIds), oldIds, combined.savedMaterialIds)
   const key = (name: string) => keyFor(name, user.id)
   const writes: [string, string | null][] = [
     [key(STORAGE_KEYS.RESULTS), JSON.stringify(combined.sessions)],
@@ -229,7 +265,9 @@ export async function importProgressBackup(file: File, user: User): Promise<{
     [key(STORAGE_KEYS.STREAK), JSON.stringify(combined.streak)],
     [key(STORAGE_KEYS.DAILY_PLAYED), combined.dailyPlayed],
     [key(STORAGE_KEYS.PROGRESS), JSON.stringify(combined.topicProgress)],
-    [key('topg_saved_materials'), JSON.stringify(combined.savedMaterialIds)],
+    [key('topg_saved_materials'), JSON.stringify(idsFromBookmarkChanges(bookmarkChanges))],
+    [materialChangesKey(user.id), JSON.stringify(bookmarkChanges)],
+    [key('topg_reward_baseline'), JSON.stringify(legacyRemainder(combined))],
   ]
   const patch: Partial<User> = { xp: combined.rewards.xp, coins: combined.rewards.coins,
     streak: combined.streak.current, achievements: combined.rewards.achievements, lastActive: combined.rewards.lastActive }
@@ -242,6 +280,7 @@ export async function importProgressBackup(file: File, user: User): Promise<{
   const written: string[] = []
   try {
     for (const [storageKey, data] of writes) {
+      if (localStorage.getItem(storageKey) === data) continue
       if (data === null) localStorage.removeItem(storageKey)
       else localStorage.setItem(storageKey, data)
       written.push(storageKey)
@@ -254,9 +293,6 @@ export async function importProgressBackup(file: File, user: User): Promise<{
     }
     throw new Error('This browser does not have enough storage to import the backup. Keep your backup file and try again after freeing space.')
   }
-  return {
-    patch, sessionsAdded: combined.sessions.length - new Set(local.sessions.map(item => item.id)).size,
-    gamesAdded: combined.games.length - new Set(local.games.map(item => item.id)).size,
-    savedAdded: combined.savedMaterialIds.length - new Set(local.savedMaterialIds).size,
-  }
+  notifyProgressCacheUpdated()
+  return patch
 }

@@ -15,6 +15,7 @@ import { saveGameResult, getGameResults, isTodayPlayed, setDailyPlayedDate, seco
 import { getResults } from '@/services/db'
 import { getStreak } from '@/services/streak'
 import { useAuthStore } from '@/stores/authStore'
+import { useProgressSyncStore } from '@/stores/progressSyncStore'
 import { shuffle, formatTime, cn } from '@/lib/utils'
 import type { Question } from '@/types/question'
 
@@ -49,6 +50,7 @@ function getDailyQuestions(allQuestions: Question[], dateStr: string): Question[
 export function DailyChallengePage() {
   const navigate = useNavigate()
   const { user, updateUser } = useAuthStore()
+  const progressRevision = useProgressSyncStore(state => state.revision)
   const toasts = useAchievementToasts()
 
   const answerTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -71,9 +73,15 @@ export function DailyChallengePage() {
       const daily = getDailyQuestions(combined, today)
       setQuestions(daily)
       if (!daily.length) { setLoadError('No challenge questions are available.'); return }
-      setStatus('playing')
+      setStatus(isTodayPlayed() ? 'already-played' : 'playing')
     }).catch(() => setLoadError('The question bank could not load. Please try again.'))
   }, [])
+
+  useEffect(() => {
+    // A first sync may discover today's challenge was completed on another device.
+    // Do not interrupt a challenge that the student already started.
+    if ((status === 'loading' || (status === 'playing' && index === 0 && selected === null)) && isTodayPlayed()) setStatus('already-played')
+  }, [progressRevision, status, index, selected])
 
   useEffect(() => {
     if (status !== 'already-played') return

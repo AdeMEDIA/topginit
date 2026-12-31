@@ -1,5 +1,6 @@
 import type { Achievement } from '@/types/game'
 import { COURSES } from './courses'
+import { localDate } from '@/services/storage'
 
 export const ACHIEVEMENTS: Achievement[] = [
   {
@@ -93,7 +94,7 @@ export const ACHIEVEMENTS: Achievement[] = [
     icon: 'CalendarCheck',
     color: 'text-success-500',
     unlockCondition: ({ gameResults }) =>
-      gameResults.filter(r => r.gameId === 'daily').length >= 5,
+      new Set(gameResults.filter(r => r.gameId === 'daily').map(r => r.activityDate ?? localDate(new Date(r.createdAt)))).size >= 5,
   },
   {
     id: 'timeattack_20',

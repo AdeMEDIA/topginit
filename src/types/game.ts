@@ -6,6 +6,7 @@ export interface GameResult {
   score: number
   details: string
   createdAt: string
+  activityDate?: string
 }
 
 export interface UnlockStats {

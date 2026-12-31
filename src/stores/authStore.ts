@@ -2,6 +2,8 @@ import { STORAGE_KEYS } from '@/lib/constants'
 import { create } from 'zustand'
 import type { User } from '@/types/user'
 import { getSessionUser, saveUser, signOut as authSignOut } from '@/services/auth'
+import { notifyProgressChanged } from '@/services/storage'
+import { flushProgressBeforeLogout } from '@/services/progressSync'
 
 interface AuthState {
   user: User | null
@@ -9,6 +11,7 @@ interface AuthState {
   error: string
   setUser: (user: User | null) => void
   updateUser: (patch: Partial<User>) => void
+  applySyncedProgress: (accountId: string, patch: Partial<User>) => void
   logout: () => Promise<void>
   init: () => Promise<void>
 }
@@ -45,9 +48,21 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     saveUser(updated)
     ++initialization
     set({ user: updated, isLoaded: true, error: '' })
+    if (['xp','coins','streak','lastActive','achievements'].some(key => Object.prototype.hasOwnProperty.call(patch,key))) notifyProgressChanged()
+  },
+
+  applySyncedProgress(accountId, patch) {
+    const current = get().user
+    if (!current || current.id !== accountId) return
+    ++initialization
+    const { xp, coins, streak, lastActive, achievements } = patch
+    set({ user: { ...current, xp: xp ?? current.xp, coins: coins ?? current.coins, streak: streak ?? current.streak, lastActive: lastActive ?? current.lastActive, achievements: achievements ?? current.achievements } })
   },
 
   async logout() {
+    const accountId = get().user?.id
+    if (accountId) await flushProgressBeforeLogout(accountId)
+    if (accountId && get().user?.id !== accountId) return
     ++initialization
     await authSignOut()
     ++initialization

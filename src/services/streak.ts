@@ -1,4 +1,4 @@
-import { userStorageKey, localDate } from './storage'
+import { userStorageKey, localDate, notifyProgressChanged } from './storage'
 import { STORAGE_KEYS } from '@/lib/constants'
 
 interface StreakData {
@@ -41,5 +41,6 @@ export function recordActivity(): StreakData {
 
   const updated: StreakData = { current, longest, lastActive: t, history }
   localStorage.setItem(userStorageKey(STORAGE_KEYS.STREAK), JSON.stringify(updated))
+  notifyProgressChanged()
   return updated
 }

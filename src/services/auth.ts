@@ -76,7 +76,7 @@ export function getStoredUser(): User | null {
   if (!all[user.id]) {
     all[user.id] = user
     localStorage.setItem(PROFILES, JSON.stringify(all))
-    for (const key of [STORAGE_KEYS.RESULTS, STORAGE_KEYS.PROGRESS, STORAGE_KEYS.STREAK, STORAGE_KEYS.GAME_RESULTS, STORAGE_KEYS.DAILY_PLAYED]) {
+    for (const key of [STORAGE_KEYS.RESULTS, STORAGE_KEYS.PROGRESS, STORAGE_KEYS.STREAK, STORAGE_KEYS.GAME_RESULTS, STORAGE_KEYS.DAILY_PLAYED, 'topg_saved_materials']) {
       const old = localStorage.getItem(key)
       if (old && !localStorage.getItem(key + ':' + user.id)) localStorage.setItem(key + ':' + user.id, old)
     }
@@ -211,6 +211,9 @@ async function loadCloudProfile(id: string, email: string): Promise<User> {
     supabase.rpc('is_admin'),
   ])
   if (error || !data || admin.error) throw new AuthError('Your profile could not be loaded. Please retry.')
+  // Only claim pre-account-scoping cache if the stored active identity matches.
+  // Never attach ambiguous legacy history to a different sign-in.
+  try { if (read<User | null>(STORAGE_KEYS.USER, null)?.id === id) getStoredUser() } catch { /* keep legacy data if storage is unavailable */ }
   const cached = profiles()[id]
   const user: User = {
     ...newProfile(id, data.name, email),
@@ -228,5 +231,11 @@ export async function saveStudentDetails(user: User): Promise<void> {
     }).eq('id', user.id).select('id').single()
     if (error || !data) throw new AuthError('Your profile could not be saved. Please retry.')
   } else if (!localPreview) throw new AuthError('The account service is not configured.')
-  saveUser(user)
+  const current = getStoredUser()
+  if (current?.id === user.id) {
+    // An account sync may have updated progress while profile details were
+    // being saved. Never replace current rewards with an older form snapshot.
+    saveUser({ ...current, name: user.name, faculty: user.faculty, department: user.department,
+      level: user.level, semester: user.semester, onboardingComplete: user.onboardingComplete })
+  }
 }
